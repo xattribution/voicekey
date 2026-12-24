@@ -70,14 +70,14 @@ static class SelfTest
                 var keys = new Keyboard(); var t = new Typist(keys);
                 foreach (var s in new[] { "Move it to", "Move it to Thursday", "Move it to Friday.", "Move it to Friday. The caf\u00e9 is \"open\" \ud83d\udc4d at 3 PM.", "Move it to Friday; the caf\u00e9 opens at 3.", string.Join(" ", Enumerable.Range(1, 200)) })
                 {
-                    await Task.Run(() => t.Final(s)); await Task.Delay(400);
-                    Is(box.Text == s, $"typed: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : $"   got: {box.Text}"));
+                    var at = Stopwatch.GetTimestamp(); await Task.Run(() => t.Final(s)); while (box.Text != s && Stopwatch.GetElapsedTime(at).TotalSeconds < 10) await Task.Delay(20); var took = Stopwatch.GetElapsedTime(at).TotalMilliseconds; await Task.Delay(200);
+                    Is(box.Text == s, $"typed in {took:0} ms: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : $"   got: {box.Text}"));
                 }
                 Is(touches == 0 && toggles == 0, "our own keystrokes are not mistaken for the user's");
                 var held = box.Text; keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 3, 0); await Task.Delay(300);
                 Is(toggles == 1, $"one press of the dictation key toggles once ({toggles})");
                 keybd_event(0x42, 0x30, 0, 0); keybd_event(0x42, 0x30, 2, 0); await Task.Delay(300);
-                Is(touches == 1 && box.Text == held + "b", "a key the user presses is noticed and still typed");
+                Is(touches == 1 && box.Text == held + "b", $"a key the user presses is noticed and still typed ({touches}, {(box.Text == held + "b" ? "b" : box.Text[^Math.Min(12, box.Text.Length)..])})");
                 keys.Release(); held = box.Text; await Task.Run(() => t.Final("gone")); await Task.Delay(200);
                 Is(t.Broken && box.Text == held, "nothing is typed after the user takes over");
             }
