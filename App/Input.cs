@@ -57,7 +57,7 @@ sealed class Hooks
 /// Types into one window, and stops the moment that is no longer what the user expects.
 sealed class Keyboard : IKeys
 {
-    [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Type; public ushort Vk, Scan; public int Flags, Time; public nint Extra; public long Pad; }
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Type, Gap; public ushort Vk, Scan; public int Flags, Time; public nint Extra; public long Pad; } // 40 bytes on x64
     [DllImport("user32")] static extern uint SendInput(int n, INPUT[] i, int size);
     [DllImport("user32")] static extern nint GetForegroundWindow();
     [DllImport("user32")] static extern short GetAsyncKeyState(int vk);

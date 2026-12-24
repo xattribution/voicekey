@@ -10,6 +10,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run(args);
+        if (args.Contains("--typetest")) return SelfTest.Typing(args[^1]);
         if (args.Contains("--picture")) return SelfTest.Picture(args[^1]);
         using var one = new Mutex(true, "Voicekey.One", out var mine);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Voicekey.Show");

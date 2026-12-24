@@ -48,4 +48,42 @@ static class SelfTest
         Save(new SettingsWindow(e), file); e.Pretend(); Save(new Overlay(e), Path.ChangeExtension(file, ".meter.png"));
         return 0;
     }
+
+    [System.Runtime.InteropServices.DllImport("user32")] static extern void keybd_event(byte vk, byte scan, int flags, nint extra);
+    [System.Runtime.InteropServices.DllImport("user32")] static extern nint GetForegroundWindow();
+
+    /// voicekey --typetest out.txt  types into a window of its own with real keystrokes and checks what arrived.
+    public static int Typing(string file)
+    {
+        using var o = new StreamWriter(file) { AutoFlush = true }; int bad = 0;
+        void Is(bool ok, string what) { o.WriteLine((ok ? "ok    " : "FAIL  ") + what); if (!ok) bad++; }
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+        var box = new System.Windows.Controls.TextBox { AcceptsReturn = true }; var w = new System.Windows.Window { Content = box, Width = 500, Height = 300, Topmost = true };
+        w.Loaded += async (_, _) =>
+        {
+            try
+            {
+                w.Activate(); box.Focus(); await Task.Delay(1000);
+                Is(GetForegroundWindow() == new System.Windows.Interop.WindowInteropHelper(w).Handle, "the test window has the keyboard");
+                var hooks = new Hooks { Key = () => 0xA3 }; int toggles = 0, touches = 0; hooks.Toggle += () => Interlocked.Increment(ref toggles); hooks.Touched += () => Interlocked.Increment(ref touches); hooks.Start(); await Task.Delay(500);
+
+                var keys = new Keyboard(); var t = new Typist(keys);
+                foreach (var s in new[] { "Move it to", "Move it to Thursday", "Move it to Friday.", "Move it to Friday. The caf\u00e9 is \"open\" \ud83d\udc4d at 3 PM.", "Move it to Friday; the caf\u00e9 opens at 3.", string.Join(" ", Enumerable.Range(1, 200)) })
+                {
+                    await Task.Run(() => t.Final(s)); await Task.Delay(400);
+                    Is(box.Text == s, $"typed: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : $"   got: {box.Text}"));
+                }
+                Is(touches == 0 && toggles == 0, "our own keystrokes are not mistaken for the user's");
+                var held = box.Text; keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 3, 0); await Task.Delay(300);
+                Is(toggles == 1, $"one press of the dictation key toggles once ({toggles})");
+                keybd_event(0x42, 0x30, 0, 0); keybd_event(0x42, 0x30, 2, 0); await Task.Delay(300);
+                Is(touches == 1 && box.Text == held + "b", "a key the user presses is noticed and still typed");
+                keys.Release(); held = box.Text; await Task.Run(() => t.Final("gone")); await Task.Delay(200);
+                Is(t.Broken && box.Text == held, "nothing is typed after the user takes over");
+            }
+            catch (Exception e) { Is(false, e.ToString()); }
+            app.Shutdown();
+        };
+        app.Run(w); o.WriteLine($"{bad} failed"); return bad;
+    }
 }

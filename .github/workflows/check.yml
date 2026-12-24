@@ -1,0 +1,21 @@
+name: Check
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet run --project Test
+      - run: ./build.sh nosign
+        shell: bash
+      - name: Type with real keystrokes
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/Voicekey.exe -ArgumentList '--typetest','type.txt' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); 'timed out' }
+          Get-Content type.txt
+          exit $p.ExitCode
