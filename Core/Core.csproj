@@ -1,3 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><DebugType>none</DebugType><AllowUnsafeBlocks>true</AllowUnsafeBlocks><RootNamespace>Voicekey</RootNamespace><AssemblyName>Voicekey.Core</AssemblyName></PropertyGroup>
+  <ItemGroup><PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" /></ItemGroup>
 </Project>

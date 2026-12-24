@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks><EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <RootNamespace>Voicekey</RootNamespace><AssemblyName>Voicekey</AssemblyName><Version>0.1.0</Version><Product>Voicekey</Product><AssemblyTitle>Voicekey</AssemblyTitle>
+    <RootNamespace>Voicekey</RootNamespace><AssemblyName>Voicekey</AssemblyName><Version>0.2.0</Version><Product>Voicekey</Product><AssemblyTitle>Voicekey</AssemblyTitle>
     <ApplicationIcon>voicekey.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest><NoWarn>WPF0001;CA1416</NoWarn>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract><EnableCompressionInSingleFile>true</EnableCompressionInSingleFile><DebugType>none</DebugType><SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -11,7 +11,7 @@
     <ProjectReference Include="../Core/Core.csproj" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Content Include="../native/*.dll" Link="native/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Resource Include="voicekey.ico" /><Resource Include="warmup.wav" />
+    <Resource Include="voicekey.ico" /><Resource Include="warmup.wav" /><Resource Include="cleanup.onnx" /><Resource Include="cleanup.txt" />
     <Using Remove="System.Drawing" /><Using Remove="System.Windows.Forms" />
   </ItemGroup>
 </Project>

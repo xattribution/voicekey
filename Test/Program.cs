@@ -24,7 +24,53 @@ Spell("Move the spaceback exercise, and check the true NAS backup.", "Move the S
 Spell("Is prox mox's fan loud? (proxmox)", "Is Proxmox's fan loud? (Proxmox)");
 Spell("It is true. NAS boxes hum in the garden.", "It is true. NAS boxes hum in the garden.");
 Spell("Ask the quarter master about the space back there.", "Ask the Quartermaster about the space back there.");
+// Words in [brackets] are taken out.
+void Cut(string a, string b) { var w = new List<string>(); var g0 = new List<bool>(); bool on = false; foreach (var x in a.Split(' ')) { var y = x; if (y.StartsWith('[')) { on = true; y = y[1..]; } bool end = y.EndsWith(']'); if (end) y = y[..^1]; w.Add(y); g0.Add(on); if (end) on = false; } var t = Text.Without([.. w], [.. g0]); Is(t == b, $"cut: {a}\n   got  {t}\n   want {b}"); }
+Cut("Move it to [Thursday, no wait,] Friday at 3 PM.", "Move it to Friday at 3 PM.");
+Cut("Send it to [five people. Actually, make that] seven people.", "Send it to seven people.");
+Cut("[I want it green. Scratch that.] make it blue.", "Make it blue.");
+Cut("Can you tell [John, I mean] Jake, that it works?", "Can you tell Jake, that it works?");
+Cut("Turn the knob, [uh, no.] The big one.", "Turn the knob, the big one.");
+Cut("Let's meet at the, [uh, at the] coffee shop.", "Let's meet at the coffee shop.");
+Cut("It is done, [I think, no.]", "It is done.");
+Cut("Fine. [We could,] we could go.", "Fine. We could go.");
+
+// The tokenizer and model must give the numbers they gave where the model was made.
+var home = Path.Combine(AppContext.BaseDirectory, "cleanup"); using var cutter = new Cutter(File.ReadAllBytes(Path.Combine(home, "cleanup.onnx")), File.ReadLines(Path.Combine(home, "cleanup.txt")));
+using (var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(home, "ref.json"))))
+{
+    double worst = 0; int flips = 0, all = 0; foreach (var r in d.RootElement.EnumerateArray()) { var got = cutter.Odds(Text.Words(r[0].GetString()!)); int i = 0; foreach (var x in r[1].EnumerateArray()) { var w = x.GetDouble(); worst = Math.Max(worst, Math.Abs(w - got[i])); if (w > Cutter.Sure != got[i] > Cutter.Sure) flips++; i++; all++; } }
+    Is(flips <= all / 200, $"model parity: {flips} of {all} words differ, worst {worst:0.000}"); Console.WriteLine($"model parity: {flips} of {all} differ, worst {worst:0.000}");
+    var t0 = Stopwatch.GetTimestamp(); for (int i = 0; i < 20; i++) cutter.Clean("So I think we should move the exercise to Thursday, no wait, Friday at three, and can you restart the server and check the backup before then because the last one failed?"); Console.WriteLine($"cleanup takes {Stopwatch.GetElapsedTime(t0).TotalMilliseconds / 20:0.0} ms a sentence");
+}
+// Long dictations go through in overlapping parts.
+var calm = string.Join(" ", File.ReadLines(Path.Combine(home, "final.tsv")).Select(l => l.Split('\t')).Where(p => p[1] == "=" && p[0].Split(' ').Length > 5).Select(p => p[0]));
+var after = cutter.Clean(calm); Is(Text.Words(calm).Length - Text.Words(after).Length <= 3, $"long text keeps its words: {Text.Words(calm).Length} to {Text.Words(after).Length}");
+var slipped = calm + " Move it to Thursday, no wait, Friday at three. " + calm; var mended = cutter.Clean(slipped); Is(mended.Contains("Move it to Friday at three.") && Text.Words(slipped).Length - Text.Words(mended).Length is >= 3 and <= 9, $"a slip in the middle of a long text ({Text.Words(slipped).Length} to {Text.Words(mended).Length})");
+Is(cutter.Clean("") == "" && cutter.Clean("Okay.") == "Okay." && cutter.Clean(new string('x', 5000) + " yes") != "", "odd input");
+
+// Hold to talk, two taps to stay on, one tap for nothing.
+string log = ""; var g = new Gesture { Begin = () => log += "b", Confirm = () => log += "c", Cancel = () => log += "x", End = held => log += held ? "H" : "L" };
+void Keys(string want, string what, params int[] steps) { log = ""; for (int i = 0; i < steps.Length; i++) { if (steps[i] < 0) { g.Reset(); Thread.Sleep(-steps[i]); continue; } if (i % 2 == 0) g.Down(); else g.Up(); Thread.Sleep(steps[i]); } Is(log == want, $"{what}: {log}, want {want}"); }
+Keys("bx", "one tap", 60, 500);
+Keys("bcH", "hold", 600, 60);
+Keys("bcL", "two taps, then one", 60, 100, 60, 500, 60, 500);
+Keys("bcL", "second tap held", 60, 100, 700, 300, 60, 500);
+Keys("bxbx", "two slow taps", 60, 600, 60, 600);
+Keys("bcHbcH", "hold twice in a row", 400, 30, 400, 400);
+Keys("bcbx", "a click while on, then one tap", 60, 100, 60, 100, -50, 50, 60, 500);
 Console.WriteLine($"logic checks done, {bad} failed");
+if (args.Length == 2 && args[0] == "exam")
+{
+    int[] right = new int[2], of = new int[2];
+    foreach (var l in File.ReadLines(args[1]).Where(l => l.Contains('\t')))
+    {
+        var p = l.Split('\t'); int same = p[1] == "=" ? 1 : 0; var want = same == 1 ? p[0] : p[1]; var got = cutter.Clean(Text.Tidy(p[0]));
+        bool ok = Text.Words(got).Select(Text.Bare).SequenceEqual(Text.Words(want).Select(Text.Bare)); of[same]++; if (ok) right[same]++;
+        if (!ok) Console.WriteLine($"  MISS  {p[0]}\n     -> {got}"); else if (got != want) Console.WriteLine($"  style {got}\n   want {want}");
+    }
+    Console.WriteLine($"slips fixed {right[0]}/{of[0]}, clean sentences left alone {right[1]}/{of[1]}");
+}
 if (args.Length < 3) return bad;
 
 Speech.Init(args[0]);

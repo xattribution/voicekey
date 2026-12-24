@@ -16,13 +16,13 @@ static class SelfTest
             Speech.Init(Path.Combine(AppContext.BaseDirectory, "native"));
             var sw = Stopwatch.StartNew(); using var speech = new Speech(Engine.Model.Path_);
             o.WriteLine($"backend {speech.Backend}, loaded in {sw.ElapsedMilliseconds} ms");
-            sw.Restart(); _ = new System.Windows.Application(); Engine.WarmUp(speech); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms");
+            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Engine.WarmUp(speech); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms");
             foreach (var f in args[(at + 2)..])
             {
                 using var r = new WaveFileReader(f); var b = new byte[r.Length]; int n = r.Read(b); var pcm = new float[n / 2]; for (int i = 0; i < pcm.Length; i++) pcm[i] = BitConverter.ToInt16(b, i * 2) / 32768f;
                 var page = new Page(); var live = new List<double>();
                 var ses = new Session(p => { var t = Stopwatch.GetTimestamp(); var x = speech.Run(p, set.Words); live.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds); return x; },
-                    t => Text.Spell(set.CleanUp ? Text.Tidy(t) : t, set.Words), page);
+                    t => Text.Spell(set.CleanUp ? cutter.Clean(Text.Tidy(t)) : t, set.Words), page);
                 var run = Task.Run(() => ses.Run()); for (int i = 0; i < pcm.Length; i += 480) { ses.Feed(pcm.AsSpan(i, Math.Min(480, pcm.Length - i))); Thread.Sleep(30); }
                 var shown = page.Text; var t1 = Stopwatch.GetTimestamp(); ses.Stop(); run.Wait();
                 o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping\n  LIVE  {shown}\n  FINAL {page.Text}");
@@ -64,8 +64,9 @@ static class SelfTest
             try
             {
                 w.Activate(); box.Focus(); await Task.Delay(1000);
+                using (var cut = Engine.LoadCutter()) { var c = cut.Clean("Move the meeting to Thursday, no wait, Friday at 3 PM."); Is(c == "Move the meeting to Friday at 3 PM.", "the cleanup model runs inside the app: " + c); }
                 Is(GetForegroundWindow() == new System.Windows.Interop.WindowInteropHelper(w).Handle, "the test window has the keyboard");
-                var hooks = new Hooks { Key = () => 0xA3 }; int toggles = 0, touches = 0; hooks.Toggle += () => Interlocked.Increment(ref toggles); hooks.Touched += () => Interlocked.Increment(ref touches); hooks.Start(); await Task.Delay(500);
+                var hooks = new Hooks { Key = () => 0xA3 }; int toggles = 0, touches = 0; hooks.Gesture.Confirm = () => Interlocked.Increment(ref toggles); hooks.Touched += () => Interlocked.Increment(ref touches); hooks.Start(); await Task.Delay(500);
 
                 var keys = new Keyboard(); var t = new Typist(keys);
                 foreach (var s in new[] { "Move it to", "Move it to Thursday", "Move it to Friday.", "Move it to Friday. The caf\u00e9 is \"open\" \ud83d\udc4d at 3 PM.", "Move it to Friday; the caf\u00e9 opens at 3.", string.Join(" ", Enumerable.Range(1, 200)) })
@@ -74,8 +75,13 @@ static class SelfTest
                     Is(box.Text == s, $"typed in {took:0} ms: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : $"   got: {box.Text}"));
                 }
                 Is(touches == 0 && toggles == 0, "our own keystrokes are not mistaken for the user's");
-                var held = box.Text; keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 3, 0); await Task.Delay(300);
-                Is(toggles == 1, $"one press of the dictation key toggles once ({toggles})");
+                var held = box.Text; keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 3, 0); await Task.Delay(700);
+                Is(toggles == 0, "a single tap of the dictation key does nothing");
+                keybd_event(0xA3, 0x1D, 1, 0); await Task.Delay(500);
+                Is(toggles == 1, "holding it starts dictation");
+                var add = held + " more"; await Task.Run(() => t.Final(add)); await Task.Delay(400);
+                Is(box.Text == add, "text is typed normally while Right Ctrl is held down"); held = box.Text;
+                keybd_event(0xA3, 0x1D, 3, 0); await Task.Delay(100);
                 keybd_event(0x42, 0x30, 0, 0); keybd_event(0x42, 0x30, 2, 0); await Task.Delay(300);
                 Is(touches == 1 && box.Text == held + "b", $"a key the user presses is noticed and still typed ({touches}, {(box.Text == held + "b" ? "b" : box.Text[^Math.Min(12, box.Text.Length)..])})");
                 keys.Release(); held = box.Text; await Task.Run(() => t.Final("gone")); await Task.Delay(200);

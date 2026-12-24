@@ -55,28 +55,38 @@ sealed class Engine
     public float Level;
     public string Note { get; private set; } = "";
 
-    Speech? _speech;
-    Session? _session; Keyboard? _keys; Mic? _mic; CancellationTokenSource? _stop;
+    Speech? _speech; Cutter? _cutter;
+    Session? _session; volatile Session? _live; volatile Keyboard? _keys; Mic? _mic; CancellationTokenSource? _stop;
     readonly SemaphoreSlim _one = new(1);
     nint _lastWindow; volatile bool _continues;
 
     public Engine()
     {
         Hooks.Key = () => Set.Key;
-        Hooks.Toggle += () => _ = Press();
-        Hooks.Touched += () => { _continues = false; _keys?.Release(); };
+        Hooks.Gesture.Begin = Begin; Hooks.Gesture.Confirm = () => _ = Dictate(); Hooks.Gesture.Cancel = Cancel; Hooks.Gesture.End = End;
+        Hooks.Touched += () => { _continues = false; _keys?.Release(); Hooks.Gesture.Reset(); };
     }
 
     /// The first run of each length compiles code for the graphics card, and only real speech
     /// reaches all of it. Do that before the first dictation, not during it.
     public static void WarmUp(Speech speech)
     {
-        using var f = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/warmup.wav")).Stream;
-        using var m = new MemoryStream(); f.CopyTo(m); var b = m.ToArray();
+        var b = Packed("warmup.wav");
         var once = new float[(b.Length - 44) / 2];
         for (int i = 0; i < once.Length; i++) once[i] = BitConverter.ToInt16(b, 44 + i * 2) / 32768f;
         var pcm = new float[52 * Session.Rate]; for (int i = 0; i < pcm.Length; i++) pcm[i] = once[i % once.Length];
         for (int s = 1; s <= 52; s += s < 8 ? 1 : 4) speech.Run(pcm[..(s * Session.Rate)], ["Voicekey"]);
+    }
+
+    static byte[] Packed(string name)
+    {
+        using var f = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/" + name)).Stream;
+        using var m = new MemoryStream(); f.CopyTo(m); return m.ToArray();
+    }
+    public static Cutter LoadCutter()
+    {
+        var c = new Cutter(Packed("cleanup.onnx"), System.Text.Encoding.UTF8.GetString(Packed("cleanup.txt")).Split('\n').Select(x => x.TrimEnd('\r')).Where(x => x.Length > 0));
+        c.Clean("Move it to Thursday, no wait, Friday."); return c;
     }
 
     internal void Pretend() { Now = Mode.Listening; Level = 0.2f; }
@@ -92,6 +102,7 @@ sealed class Engine
             {
                 Speech.Init(Path.Combine(AppContext.BaseDirectory, "native"));
                 _speech ??= new Speech(Model.Path_);
+                _cutter ??= LoadCutter();
                 WarmUp(_speech);
                 Settings.Log($"Speech ready on {_speech.Backend}");
             });
@@ -100,31 +111,71 @@ sealed class Engine
         catch (Exception e) { Settings.Log(e.ToString()); To(Mode.Setup, e.Message); Failed?.Invoke(e.Message); }
     }
 
-    async Task Press()
+    /// What was heard before it is clear whether the press means anything.
+    readonly List<float[]> _early = [];
+    readonly object _gate = new();
+
+    void Begin()
     {
-        if (Now == Mode.Listening) { _session?.Stop(); return; }
+        if (Now is Mode.Setup or Mode.Loading || _session is not null && Now != Mode.Finishing) return;
+        lock (_gate) _early.Clear();
+        OpenMic();
+    }
+
+    void OpenMic()
+    {
+        try
+        {
+            _mic = new Mic(Set.Mic, f =>
+            {
+                Level = Math.Max(Level * 0.7f, f.Max(Math.Abs));
+                Session? s; lock (_gate) { s = _live; if (s is null) _early.Add(f); }
+                s?.Feed(f); if (_keys is { Off: true }) s?.Stop();
+            }, e => { Failed?.Invoke("The microphone stopped: " + e.Message); _live?.Stop(); });
+        }
+        catch (Exception e) { Settings.Log(e.ToString()); Failed?.Invoke("The microphone did not open: " + e.Message); }
+    }
+
+    void Cancel() { if (_live is null) { CloseMic(); lock (_gate) _early.Clear(); } }
+
+    void End(bool held)
+    {
+        var s = _live; if (s is null) return;
+        // People let go on the last syllable, so listen a moment longer.
+        if (held) Task.Delay(150).ContinueWith(_ => s.Stop()); else s.Stop();
+    }
+
+    async Task Dictate()
+    {
         if (Now == Mode.Setup) { Needed?.Invoke(); return; }
-        if (Now == Mode.Loading) return;
-        _stop?.Cancel();                       // still tidying the last one: this one matters more
-        if (!await _one.WaitAsync(3000)) return;
+        if (Now == Mode.Loading || _mic is null) return;
+        var keys = new Keyboard();             // before any wait: this is the window the user means
+        _stop?.Cancel();                       // still finishing the last one: this one matters more
+        if (!await _one.WaitAsync(3000)) { CloseMic(); return; }
         try
         {
             using var stop = _stop = new CancellationTokenSource();
-            var keys = _keys = new Keyboard();
+            _keys = keys;
             if (_continues && keys.Window == _lastWindow) keys.Lead = " ";
             _continues = false;
             var words = Set.Words.ToArray(); bool tidy = Set.CleanUp;
-            var s = _session = new Session(p => _speech!.Run(p, words), t => Text.Spell(tidy ? Text.Tidy(t) : t, words), keys);
-            _mic = new Mic(Set.Mic, f => { Level = Math.Max(Level * 0.7f, f.Max(Math.Abs)); s.Feed(f); if (keys.Off) s.Stop(); }, e => { Failed?.Invoke("The microphone stopped: " + e.Message); s.Stop(); });
+            var s = _session = new Session(p => _speech!.Run(p, words), t => Text.Spell(tidy ? _cutter!.Clean(Text.Tidy(t)) : t, words), keys);
+            lock (_gate) { foreach (var f in _early) s.Feed(f); _early.Clear(); _live = s; }
             To(Mode.Listening);
             var t = new Stopwatch();
-            await s.Run(() => { t.Start(); CloseMic(); To(Mode.Finishing); }, stop.Token);
+            await s.Run(() => { t.Start(); lock (_gate) _live = null; CloseMic(); To(Mode.Finishing); }, stop.Token);
             Settings.Log($"Dictated {Text.Words(s.Shown).Length} words, finished {t.ElapsedMilliseconds} ms after stopping{(s.Aborted ? ", ended by a key or click" : "")}");
             _lastWindow = keys.Window; _continues = !keys.Off && s.Shown.Length > 0;
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { Settings.Log(e.ToString()); Failed?.Invoke(e.Message); }
-        finally { CloseMic(); _keys = null; _session = null; _stop = null; To(Mode.Ready); _one.Release(); }
+        finally
+        {
+            // A new press may already be listening for the next one. Leave its microphone alone.
+            bool mine; lock (_gate) { mine = _live is not null; _live = null; }
+            if (mine) CloseMic();
+            _keys = null; _session = null; _stop = null; To(Mode.Ready); _one.Release();
+        }
     }
 
     void CloseMic() { var m = _mic; _mic = null; Level = 0; try { m?.Dispose(); } catch (System.Runtime.InteropServices.COMException) { } }

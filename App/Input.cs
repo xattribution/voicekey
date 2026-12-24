@@ -7,7 +7,7 @@ sealed class Hooks
 {
     public static readonly nint Mark = 0x564B4559; // tags our own keystrokes
     public Func<int> Key = () => 0;
-    public event Action? Toggle;
+    public Gesture Gesture { get; } = new();
     public event Action? Touched;               // another key or a click
     public Action<int>? Capture;                // set while choosing a new key
 
@@ -39,7 +39,7 @@ sealed class Hooks
                 if (Capture is { } c) { if (!down) { Capture = null; ThreadPool.QueueUserWorkItem(_ => c(k.Vk)); } return 1; }
                 if (k.Vk == Key())
                 {
-                    if (down && !_down) ThreadPool.QueueUserWorkItem(_ => Toggle?.Invoke());
+                    if (down != _down) { if (down) Gesture.Down(); else Gesture.Up(); }
                     _down = down; return 1;
                 }
                 if (down && !Passive(k.Vk)) Touched?.Invoke();

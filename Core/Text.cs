@@ -99,4 +99,33 @@ public static partial class Text
         }
         return d[b.Length];
     }
+
+    static readonly HashSet<string> Small = [.. "a an and are as at be been but by can could did do does for from get go had has have he her here him his how if in is it its let make my not of on or our out put send set she should so some that the their them then there these they this those to too up us use was we were what when where which who why will with would you your".Split(' ')];
+
+    /// The sentence without the marked words, with its commas, full stops and capitals mended.
+    public static string Without(string[] words, bool[] gone)
+    {
+        var kept = new List<string>(); string dropped = ""; bool first = false; // first: the dropped words began a sentence
+        static bool Ends(string w) => w.TrimEnd('"', '\'', ')') is { Length: > 0 } t && t[^1] is '.' or '!' or '?';
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (gone[i]) { if (dropped == "") first = kept.Count == 0 || Ends(kept[^1]); dropped = words[i]; continue; }
+            var w = words[i];
+            if (dropped != "")
+            {
+                if (first) { if (char.IsLower(w[0]) && !w.Contains('@')) w = char.ToUpper(w[0]) + w[1..]; }
+                else
+                {
+                    // Mid-sentence: "at the, uh, at the" loses its comma, and so does a capital the slip caused.
+                    if (kept[^1].EndsWith(',') && Small.Contains(Bare(kept[^1]))) kept[^1] = kept[^1].TrimEnd(',');
+                    if (Ends(dropped) && Small.Contains(Bare(w))) w = char.ToLower(w[0]) + w[1..];
+                }
+                dropped = "";
+            }
+            kept.Add(w);
+        }
+        // Something dropped at the very end hands its full stop to what is left.
+        if (dropped != "" && kept.Count > 0 && Ends(dropped) && !Ends(kept[^1])) kept[^1] = kept[^1].TrimEnd(',', ';', ':') + dropped.TrimEnd('"')[^1];
+        return string.Join(" ", kept);
+    }
 }
