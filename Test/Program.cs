@@ -51,7 +51,7 @@ Is(cutter.Clean("") == "" && cutter.Clean("Okay.") == "Okay." && cutter.Clean(ne
 
 // Hold to talk, two taps to stay on, one tap for nothing.
 string log = ""; var g = new Gesture { Begin = () => log += "b", Confirm = () => log += "c", Cancel = () => log += "x", End = held => log += held ? "H" : "L" };
-void Keys(string want, string what, params int[] steps) { log = ""; for (int i = 0; i < steps.Length; i++) { if (steps[i] < 0) { g.Reset(); Thread.Sleep(-steps[i]); continue; } if (i % 2 == 0) g.Down(); else g.Up(); Thread.Sleep(steps[i]); } Is(log == want, $"{what}: {log}, want {want}"); }
+void Keys(string want, string what, params int[] steps) { log = ""; for (int i = 0; i < steps.Length; i++) { if (steps[i] < 0) { g.Reset(); Thread.Sleep(-steps[i]); continue; } if (i % 2 == 0) g.Down(); else g.Up(); Thread.Sleep(steps[i]); } for (int i = 0; i < 40 && log.Length < want.Length; i++) Thread.Sleep(50); Thread.Sleep(500); Is(log == want, $"{what}: {log}, want {want}"); }
 Keys("bx", "one tap", 60, 500);
 Keys("bcH", "hold", 600, 60);
 Keys("bcL", "two taps, then one", 60, 100, 60, 500, 60, 500);
