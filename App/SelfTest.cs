@@ -22,7 +22,7 @@ static class SelfTest
                 using var r = new WaveFileReader(f); var b = new byte[r.Length]; int n = r.Read(b); var pcm = new float[n / 2]; for (int i = 0; i < pcm.Length; i++) pcm[i] = BitConverter.ToInt16(b, i * 2) / 32768f;
                 var page = new Page(); var live = new List<double>();
                 var ses = new Session(p => { var t = Stopwatch.GetTimestamp(); var x = speech.Run(p, set.Words); live.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds); return x; },
-                    set.CleanUp, page);
+                    t => Text.Spell(set.CleanUp ? Text.Tidy(t) : t, set.Words), page);
                 var run = Task.Run(() => ses.Run()); for (int i = 0; i < pcm.Length; i += 480) { ses.Feed(pcm.AsSpan(i, Math.Min(480, pcm.Length - i))); Thread.Sleep(30); }
                 var shown = page.Text; var t1 = Stopwatch.GetTimestamp(); ses.Stop(); run.Wait();
                 o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping\n  LIVE  {shown}\n  FINAL {page.Text}");

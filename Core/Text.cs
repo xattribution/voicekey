@@ -58,4 +58,45 @@ public static partial class Text
     }
     static readonly HashSet<string> Doubles = ["that", "had", "very", "really", "so", "no", "yes", "bye", "ha", "knock", "many", "much", "long", "far", "way", "never", "again", "more", "please", "go", "night", "there", "ok", "okay"];
     static bool Meant(string w) => Doubles.Contains(w.ToLowerInvariant());
+
+    /// Puts the speaker's own terms in their spelling: "true NAS" becomes "TrueNAS", and
+    /// "spaceback" becomes "SPACEPAC". A near miss counts only in long terms.
+    public static string Spell(string s, IReadOnlyList<string> terms)
+    {
+        if (terms.Count == 0) return s;
+        var words = Words(s).ToList();
+        foreach (var term in terms.OrderByDescending(t => t.Length))
+        {
+            var want = Bare(term); if (want.Length < 2) continue;
+            for (int i = 0; i < words.Count; i++)
+            {
+                for (int n = Math.Min(4, words.Count - i); n >= 1; n--)
+                {
+                    var span = words.GetRange(i, n);
+                    // A comma or full stop inside means these are separate things.
+                    if (span.Take(n - 1).Any(w => !char.IsLetterOrDigit(w[^1]))) continue;
+                    var said = string.Concat(span.Select(Bare)); var tail = "";
+                    if (said != want && said == want + "s" && span[^1].Contains('\'')) { tail = "'s"; said = want; }
+                    if (said != want && !(want.Length >= 7 && said.Length >= 6 && said[0] == want[0] && Distance(said, want) <= (n == 1 && want.Length >= 8 ? 2 : 1))) continue;
+                    var first = span[0]; var last = span[^1];
+                    var before = first[..first.TakeWhile(c => !char.IsLetterOrDigit(c)).Count()];
+                    var after = last[(last.Length - last.Reverse().TakeWhile(c => !char.IsLetterOrDigit(c)).Count())..];
+                    words.RemoveRange(i, n); words.Insert(i, before + term + tail + after);
+                    break;
+                }
+            }
+        }
+        return string.Join(" ", words);
+    }
+
+    static int Distance(string a, string b)
+    {
+        var d = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int diag = d[0]; d[0] = i;
+            for (int j = 1; j <= b.Length; j++) { int t = d[j]; d[j] = Math.Min(diag + (a[i - 1] == b[j - 1] ? 0 : 1), Math.Min(d[j], d[j - 1]) + 1); diag = t; }
+        }
+        return d[b.Length];
+    }
 }

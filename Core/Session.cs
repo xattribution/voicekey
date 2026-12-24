@@ -4,7 +4,7 @@ namespace Voicekey;
 public delegate string Hear(float[] pcm);
 
 /// One dictation: audio comes in, the text field follows along, and a final pass fixes it.
-public sealed class Session(Hear hear, bool tidy, IKeys keys)
+public sealed class Session(Hear hear, Func<string, string> neat, IKeys keys)
 {
     public const int Rate = 16000;
     const int Quiet = Rate * 6 / 10;      // a pause this long can end a stretch
@@ -48,7 +48,7 @@ public sealed class Session(Hear hear, bool tidy, IKeys keys)
             }
             var text = await Task.Run(() => hear(now), stop);
             if (_stopping) break;
-            _typist.Live(Neat(Text.Join([.. _done, text])));
+            _typist.Live(neat(Text.Join([.. _done, text])));
             int cut = CutPoint(now);
             if (cut <= 0) continue;
             var closed = await Task.Run(() => hear(now[..cut]), stop);
@@ -60,13 +60,11 @@ public sealed class Session(Hear hear, bool tidy, IKeys keys)
         polishing?.Invoke();
         float[] rest; lock (_gate) rest = [.. _audio];
         if (Loud(rest) > 0) _done.Add(await Task.Run(() => hear(rest), stop));
-        var accurate = Neat(Text.Join(_done));
+        var accurate = neat(Text.Join(_done));
         Result = accurate.Length > 0 ? accurate : _typist.Shown;
         if (stop.IsCancellationRequested) return;
         _typist.Final(Result);
     }
-
-    string Neat(string t) => tidy ? Text.Tidy(t) : t;
 
     static float Level(float[] a, int from, int to)
     {

@@ -18,6 +18,12 @@ Tidy("The umbrella is in the summer house. Uh-oh.", "The umbrella is in the summ
 Tidy("Hmm. Let me check.", "Let me check.");
 Tidy("No, no, leave it. Um. Fine.", "No, no, leave it. Fine.");
 Tidy("um", "");
+string[] mine = ["SPACEPAC", "TrueNAS", "Proxmox", "Den", "Quartermaster"];
+void Spell(string a, string b) { var t = Text.Spell(a, mine); Is(t == b, $"spell: {a}\n   got  {t}\n   want {b}"); }
+Spell("Move the spaceback exercise, and check the true NAS backup.", "Move the SPACEPAC exercise, and check the TrueNAS backup.");
+Spell("Is prox mox's fan loud? (proxmox)", "Is Proxmox's fan loud? (Proxmox)");
+Spell("It is true. NAS boxes hum in the garden.", "It is true. NAS boxes hum in the garden.");
+Spell("Ask the quarter master about the space back there.", "Ask the Quartermaster about the space back there.");
 Console.WriteLine($"logic checks done, {bad} failed");
 if (args.Length < 3) return bad;
 
@@ -26,7 +32,7 @@ var fast = new Speech(args[1]);
 foreach (var f in args[2..])
 {
     var pcm = Wav(f); var keys = new Screen(); var sw = Stopwatch.StartNew(); int runs = 0; double ms = 0;
-    var s = new Session(p => { var t0 = sw.Elapsed; var r = fast.Run(p, []); ms += (sw.Elapsed - t0).TotalMilliseconds; runs++; return r; }, true, keys);
+    var s = new Session(p => { var t0 = sw.Elapsed; var r = fast.Run(p, []); ms += (sw.Elapsed - t0).TotalMilliseconds; runs++; return r; }, Text.Tidy, keys);
     var run = s.Run(); double first = 0;
     for (int i = 0; i < pcm.Length; i += 800) { s.Feed(pcm.AsSpan(i, Math.Min(800, pcm.Length - i))); await Task.Delay(50); if (first == 0 && keys.Text != "") first = sw.Elapsed.TotalSeconds; }
     var live = keys.Text; var t1 = sw.Elapsed; s.Stop(); await run;

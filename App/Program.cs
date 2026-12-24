@@ -109,8 +109,8 @@ sealed class Engine
             var keys = _keys = new Keyboard();
             if (_continues && keys.Window == _lastWindow) keys.Lead = " ";
             _continues = false;
-            var words = Set.Words.ToArray();
-            var s = _session = new Session(p => _speech!.Run(p, words), Set.CleanUp, keys);
+            var words = Set.Words.ToArray(); bool tidy = Set.CleanUp;
+            var s = _session = new Session(p => _speech!.Run(p, words), t => Text.Spell(tidy ? Text.Tidy(t) : t, words), keys);
             _mic = new Mic(Set.Mic, f => { Level = Math.Max(Level * 0.7f, f.Max(Math.Abs)); s.Feed(f); if (keys.Off) s.Stop(); }, e => { Failed?.Invoke("The microphone stopped: " + e.Message); s.Stop(); });
             To(Mode.Listening);
             var t = new Stopwatch();
