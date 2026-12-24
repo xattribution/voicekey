@@ -10,7 +10,8 @@ if [ ! -f native/transcribe.dll ]; then
 	mkdir -p native
 	curl -fsSL -o "native/$wheel" "https://files.pythonhosted.org/packages/c1/f5/ec28c26e2b922bf108620beff7526b222820f6ed9608ab3216de38f7cb8f/$wheel"
 	[ "$(sha256sum "native/$wheel" | cut -d' ' -f1)" = "$sum" ] || { echo "The speech engine download does not match its SHA-256" >&2; rm -rf native; exit 1; }
-	unzip -qo -j "native/$wheel" 'transcribe_cpp_native/_native/*.dll' -d native
+	# Windows' own tar reads zip files, and unlike unzip it is on every PC.
+	"$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "native/$wheel" -C native --strip-components 2 'transcribe_cpp_native/_native/*.dll'
 	rm "native/$wheel"
 	[ "${1:-}" = nosign ] || tools/sign.sh native/*.dll
 fi
