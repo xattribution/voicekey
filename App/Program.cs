@@ -42,7 +42,7 @@ static class Program
 /// Holds the models and runs one dictation at a time.
 sealed class Engine
 {
-    public static readonly ModelFile Model = new("parakeet-unified-en-0.6b-Q8_0.gguf", "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf", 731357568, "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795");
+    public static readonly ModelFile Model = new("parakeet-unified-en-0.6b-Q4_K_M.gguf", "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q4_K_M.gguf", 477274496, "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929");
 
     public enum Mode { Setup, Loading, Ready, Listening, Finishing }
     public Mode Now { get; private set; } = Mode.Setup;
@@ -78,6 +78,7 @@ sealed class Engine
         for (int s = 1; s <= 52; s += s < 8 ? 1 : 4) speech.Run(pcm[..(s * Session.Rate)], ["Voicekey"]);
     }
 
+    internal void Pretend() { Now = Mode.Listening; Level = 0.2f; }
     void To(Mode m, string note = "") { Now = m; Note = note; Changed?.Invoke(); }
 
     public async Task Start()

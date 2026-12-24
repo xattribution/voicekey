@@ -33,11 +33,12 @@ sealed class SettingsWindow : Window
         words.TextChanged += (_, _) => { e.Set.Words = [.. words.Text.Split(['\r', '\n', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct()]; e.Set.Save(); };
 
         _page.Children.Add(_status);
-        _page.Children.Add(Row("Dictation key", "Press it once to start and again to stop. Any other key or a click ends it early.", key));
-        _page.Children.Add(Row("Microphone", null, mic));
-        _page.Children.Add(Row("Leave out um and uh", "Also drops words said twice by accident.", clean));
-        _page.Children.Add(Row("Start with Windows", null, login));
-        var label = Row("My words", "Names and terms to listen for, one per line. Spell them the way you want them typed.", null); label.Margin = new(0, 12, 0, 8);
+        var rows = new StackPanel(); var section = new Border { CornerRadius = new(8), Padding = new(16, 4, 16, 4), Child = rows }; section.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush"); _page.Children.Add(section);
+        rows.Children.Add(Row("Dictation key", "Press it once to start and again to stop. Any other key or a click ends it early.", key));
+        rows.Children.Add(Row("Microphone", null, mic));
+        rows.Children.Add(Row("Leave out um and uh", "Also drops words said twice by accident.", clean));
+        rows.Children.Add(Row("Start with Windows", null, login));
+        var label = Row("My words", "Names and terms to listen for, one per line. Spell them the way you want them typed.", null); label.Margin = new(16, 12, 0, 4);
         _page.Children.Add(label); _page.Children.Add(words);
         e.Changed += Later; Draw();
     }

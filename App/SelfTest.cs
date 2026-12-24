@@ -35,16 +35,17 @@ static class SelfTest
     /// voicekey --picture out.png  draws the settings window and the meter without showing them on screen.
     public static int Picture(string file)
     {
-        var app = new System.Windows.Application { ThemeMode = System.Windows.ThemeMode.System };
+        _ = new System.Windows.Application { ThemeMode = System.Windows.ThemeMode.System, ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
         var e = new Engine();
         void Save(System.Windows.Window w, string to)
         {
             w.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual; w.ShowActivated = false; w.ShowInTaskbar = false; w.Left = -4000; w.Top = 0; w.Show();
             w.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             var c = (System.Windows.FrameworkElement)w.Content; var b = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(c.ActualWidth * 2), (int)(c.ActualHeight * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
-            b.Render(c); var p = new System.Windows.Media.Imaging.PngBitmapEncoder(); p.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b)); using var f = File.Create(to); p.Save(f); w.Close();
+            var back = new System.Windows.Media.DrawingVisual(); using (var d = back.RenderOpen()) d.DrawRectangle(System.Windows.SystemParameters.HighContrast ? null : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(32, 32, 32)), null, new(0, 0, c.ActualWidth, c.ActualHeight));
+            b.Render(back); b.Render(c); var p = new System.Windows.Media.Imaging.PngBitmapEncoder(); p.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b)); using var f = File.Create(to); p.Save(f); w.Close();
         }
-        Save(new SettingsWindow(e), file); Save(new Overlay(e), Path.ChangeExtension(file, ".meter.png"));
+        Save(new SettingsWindow(e), file); e.Pretend(); Save(new Overlay(e), Path.ChangeExtension(file, ".meter.png"));
         return 0;
     }
 }

@@ -5,7 +5,7 @@ Press a key, talk, and the words are typed wherever your cursor is. It runs on y
 ## Start here
 
 1. Run `Voicekey.exe`.
-2. Press **Download** once. This gets the speech model (0.7 GB).
+2. Press **Download** once. This gets the speech model (0.5 GB).
 3. Click into any text box, press **Right Ctrl**, talk, and press **Right Ctrl** again.
 
 ## Using it
@@ -23,7 +23,7 @@ Press a key, talk, and the words are typed wherever your cursor is. It runs on y
 
 ## Technical
 
-- Speech model: NVIDIA Parakeet Unified English 0.6B, through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0.
+- Speech model: NVIDIA Parakeet Unified English 0.6B (Q4_K_M, 477 MB), through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0.
 - Settings, the model and a log are in `%LOCALAPPDATA%\Voicekey`. The log holds word counts and timings, not what you said.
 - Build and sign in Git Bash with the .NET 10 SDK and Java 17: `./build.sh`. Without signing: `./build.sh nosign`.
 - Logic tests: `dotnet run --project Test`.
