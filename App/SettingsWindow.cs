@@ -8,7 +8,7 @@ namespace Voicekey;
 sealed class SettingsWindow : Window
 {
     readonly Engine _e; readonly StackPanel _page = new() { Margin = new(24, 16, 24, 24) };
-    readonly ContentControl _status = new(); CancellationTokenSource? _fetching; string _problem = ""; double _done; bool _cleanReady, _noOllama;
+    readonly ContentControl _status = new(); CancellationTokenSource? _fetching; string _problem = ""; double _done;
 
     public SettingsWindow(Engine e)
     {
@@ -25,7 +25,7 @@ sealed class SettingsWindow : Window
         mic.ItemsSource = all; mic.SelectedItem = all.FirstOrDefault(c => c.Id == e.Set.Mic) ?? all[0];
         mic.SelectionChanged += (_, _) => { e.Set.Mic = ((Choice)mic.SelectedItem).Id; e.Set.Save(); };
 
-        var clean = new CheckBox { IsChecked = e.Set.CleanUp }; clean.Click += (_, _) => { e.Set.CleanUp = clean.IsChecked == true; e.Set.Save(); _ = Look(); };
+        var clean = new CheckBox { IsChecked = e.Set.CleanUp }; clean.Click += (_, _) => { e.Set.CleanUp = clean.IsChecked == true; e.Set.Save(); };
         var login = new CheckBox { IsChecked = Settings.AtLogin };
         login.Click += (_, _) => { try { Settings.AtLogin = login.IsChecked == true; } catch (System.IO.IOException x) { login.IsChecked = false; _problem = x.Message; Draw(); } };
 
@@ -35,11 +35,11 @@ sealed class SettingsWindow : Window
         _page.Children.Add(_status);
         _page.Children.Add(Row("Dictation key", "Press it once to start and again to stop. Any other key or a click ends it early.", key));
         _page.Children.Add(Row("Microphone", null, mic));
-        _page.Children.Add(Row("Clean up when I stop", "Removes fillers and false starts and fixes punctuation. Runs on this PC through Ollama.", clean));
+        _page.Children.Add(Row("Leave out um and uh", "Also drops words said twice by accident.", clean));
         _page.Children.Add(Row("Start with Windows", null, login));
         var label = Row("My words", "Names and terms to listen for, one per line. Spell them the way you want them typed.", null); label.Margin = new(0, 12, 0, 8);
         _page.Children.Add(label); _page.Children.Add(words);
-        e.Changed += Later; Draw(); _ = Look();
+        e.Changed += Later; Draw();
     }
 
     sealed record Choice(string Id, string Name);
@@ -56,22 +56,16 @@ sealed class SettingsWindow : Window
         return g;
     }
 
-    async Task Look() { var s = await _e.Cleaner.Check(); _cleanReady = s == Cleaner.State.Ready; _noOllama = s == Cleaner.State.NoOllama; Draw(); }
-
-    long Missing => new[] { Engine.Fast, Engine.Careful }.Where(m => !m.Here).Sum(m => m.Size);
-
     void Draw()
     {
         _status.Content = null; _status.Margin = new(0, 0, 0, 8);
-        bool speech = Missing > 0, clean = _e.Set.CleanUp && !_cleanReady && !_noOllama;
         if (_fetching is not null)
         {
             var p = new StackPanel(); p.Children.Add(new TextBlock { Text = $"Downloading {_done:P0}", FontSize = 15, Margin = new(0, 0, 0, 8) }); p.Children.Add(new ProgressBar { Value = _done, Maximum = 1, Height = 6 }); _status.Content = p; return;
         }
-        if (_problem != "" || _e.Note != "") { _status.Content = Ask(_problem != "" ? _problem : _e.Note, "Try again", () => { _problem = ""; if (speech || clean) _ = Fetch(); else _ = _e.Start(); }); return; }
-        if (speech || clean) { _status.Content = Ask(speech ? $"Speech models needed, {(Missing + (clean ? CLEAN_SIZE : 0)) / 1e9:0.0} GB" : $"Cleanup model needed, {CLEAN_SIZE / 1e9:0.0} GB", "Download", () => _ = Fetch()); return; }
-        if (_e.Set.CleanUp && _noOllama) { _status.Content = Ask("Cleanup needs Ollama", "Get Ollama", () => Process.Start(new ProcessStartInfo("https://ollama.com/download") { UseShellExecute = true })); return; }
-        if (_e.Now == Engine.Mode.Loading) _status.Content = Ask("Loading speech models", null, null);
+        if (_problem != "" || _e.Note != "") { _status.Content = Ask(_problem != "" ? _problem : _e.Note, "Try again", () => { _problem = ""; if (!Engine.Model.Here) _ = Fetch(); else _ = _e.Start(); }); return; }
+        if (!Engine.Model.Here) { _status.Content = Ask($"Speech model needed, {Engine.Model.Size / 1e9:0.0} GB", "Download", () => _ = Fetch()); return; }
+        if (_e.Now == Engine.Mode.Loading) _status.Content = Ask("Loading speech model", null, null);
     }
 
     static Grid Ask(string text, string? action, Action? go)
@@ -87,11 +81,8 @@ sealed class SettingsWindow : Window
         _fetching = new(); _done = 0; Draw(); var stop = _fetching.Token;
         try
         {
-            var files = new[] { Engine.Fast, Engine.Careful }.Where(m => !m.Here).ToArray(); bool clean = _e.Set.CleanUp && !_cleanReady && !_noOllama;
-            double total = files.Sum(f => f.Size) + (clean ? CLEAN_SIZE : 0), before = 0; var last = Stopwatch.StartNew();
-            void At(double bytes) { _done = bytes / total; if (last.ElapsedMilliseconds > 200) { last.Restart(); Later(); } }
-            foreach (var f in files) { await f.Fetch(n => At(before + n), stop); before += f.Size; }
-            if (clean) { await _e.Cleaner.Pull(p => At(before + p * CLEAN_SIZE), stop); _cleanReady = true; }
+            var last = Stopwatch.StartNew();
+            await Engine.Model.Fetch(n => { _done = n / (double)Engine.Model.Size; if (last.ElapsedMilliseconds > 200) { last.Restart(); Later(); } }, stop);
             _problem = "";
         }
         catch (OperationCanceledException) { }
@@ -99,8 +90,6 @@ sealed class SettingsWindow : Window
         finally { _fetching = null; }
         Draw(); if (_e.Now == Engine.Mode.Setup) await _e.Start();
     }
-
-    const long CLEAN_SIZE = 6583656264;
 
     static string KeyName(int vk) => vk switch { 0xA3 => "Right Ctrl", 0xA2 => "Left Ctrl", 0xA5 => "Right Alt", 0xA4 => "Left Alt", 0xA1 => "Right Shift", 0xA0 => "Left Shift", 0x5C => "Right Windows", 0x14 => "Caps Lock", 0x91 => "Scroll Lock", 0x13 => "Pause", _ => new KeyConverter().ConvertToString(KeyInterop.KeyFromVirtualKey(vk)) ?? $"Key {vk}" };
 }

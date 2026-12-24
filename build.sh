@@ -17,4 +17,6 @@ fi
 rm -rf dist
 dotnet publish App/App.csproj -c Release -o dist --nologo -v q
 [ "${1:-}" = nosign ] || tools/sign.sh dist/Voicekey.exe
+# Signing in place on a network share drops the right to run the file. Take the folder's rights again.
+MSYS_NO_PATHCONV=1 icacls 'dist\Voicekey.exe' /reset >/dev/null
 ls -l dist/Voicekey.exe

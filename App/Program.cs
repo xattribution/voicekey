@@ -40,52 +40,57 @@ static class Program
 /// Holds the models and runs one dictation at a time.
 sealed class Engine
 {
-    public static readonly ModelFile Fast = new("parakeet-unified-en-0.6b-Q8_0.gguf", "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf", 731357568, "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795");
-    public static readonly ModelFile Careful = new("Qwen3-ASR-1.7B-Q8_0.gguf", "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/92282af1610a2db19d66f2bef1e260f5deca782d/Qwen3-ASR-1.7B-Q8_0.gguf", 2185030624, "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7");
-    public const string CleanModel = "gemma4:e4b";
+    public static readonly ModelFile Model = new("parakeet-unified-en-0.6b-Q8_0.gguf", "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf", 731357568, "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795");
 
     public enum Mode { Setup, Loading, Ready, Listening, Finishing }
     public Mode Now { get; private set; } = Mode.Setup;
     public Settings Set { get; } = Settings.Load();
     public Hooks Hooks { get; } = new();
-    public Cleaner Cleaner { get; }
     public event Action? Changed;
     public event Action<string>? Failed;
     public event Action? Needed;
     public float Level;
     public string Note { get; private set; } = "";
 
-    Speech? _fast, _careful;
+    Speech? _speech;
     Session? _session; Keyboard? _keys; Mic? _mic; CancellationTokenSource? _stop;
     readonly SemaphoreSlim _one = new(1);
     nint _lastWindow; volatile bool _continues;
 
     public Engine()
     {
-        Cleaner = new Cleaner(CleanModel, () => Set.Words);
         Hooks.Key = () => Set.Key;
         Hooks.Toggle += () => _ = Press();
         Hooks.Touched += () => { _continues = false; _keys?.Release(); };
+    }
+
+    /// The first run of each length compiles code for the graphics card, and only real speech
+    /// reaches all of it. Do that before the first dictation, not during it.
+    public static void WarmUp(Speech speech)
+    {
+        using var f = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/warmup.wav")).Stream;
+        using var m = new MemoryStream(); f.CopyTo(m); var b = m.ToArray();
+        var once = new float[(b.Length - 44) / 2];
+        for (int i = 0; i < once.Length; i++) once[i] = BitConverter.ToInt16(b, 44 + i * 2) / 32768f;
+        var pcm = new float[52 * Session.Rate]; for (int i = 0; i < pcm.Length; i++) pcm[i] = once[i % once.Length];
+        for (int s = 1; s <= 52; s += s < 8 ? 1 : 4) speech.Run(pcm[..(s * Session.Rate)], ["Voicekey"]);
     }
 
     void To(Mode m, string note = "") { Now = m; Note = note; Changed?.Invoke(); }
 
     public async Task Start()
     {
-        if (!Fast.Here || !Careful.Here) { To(Mode.Setup); return; }
+        if (!Model.Here) { To(Mode.Setup); return; }
         To(Mode.Loading);
         try
         {
             await Task.Run(() =>
             {
                 Speech.Init(Path.Combine(AppContext.BaseDirectory, "native"));
-                _fast ??= new Speech(Fast.Path_); _careful ??= new Speech(Careful.Path_);
-                // The first run on a graphics card compiles its shaders. Do that now.
-                foreach (var s in new[] { 1, 4, 12, 24 }) _fast.Run(new float[s * Session.Rate], []);
-                _careful.Run(new float[4 * Session.Rate], []);
-                Settings.Log($"Speech ready on {_fast.Backend}");
+                _speech ??= new Speech(Model.Path_);
+                WarmUp(_speech);
+                Settings.Log($"Speech ready on {_speech.Backend}");
             });
-            if (Set.CleanUp) _ = Cleaner.Warm();
             To(Mode.Ready);
         }
         catch (Exception e) { Settings.Log(e.ToString()); To(Mode.Setup, e.Message); Failed?.Invoke(e.Message); }
@@ -105,10 +110,9 @@ sealed class Engine
             if (_continues && keys.Window == _lastWindow) keys.Lead = " ";
             _continues = false;
             var words = Set.Words.ToArray();
-            var s = _session = new Session(p => _fast!.Run(p, words), p => _careful!.Run(p, words), Set.CleanUp ? Cleaner.Clean : null, keys);
+            var s = _session = new Session(p => _speech!.Run(p, words), Set.CleanUp, keys);
             _mic = new Mic(Set.Mic, f => { Level = Math.Max(Level * 0.7f, f.Max(Math.Abs)); s.Feed(f); if (keys.Off) s.Stop(); }, e => { Failed?.Invoke("The microphone stopped: " + e.Message); s.Stop(); });
             To(Mode.Listening);
-            if (Set.CleanUp) _ = Cleaner.Warm();
             var t = new Stopwatch();
             await s.Run(() => { t.Start(); CloseMic(); To(Mode.Finishing); }, stop.Token);
             Settings.Log($"Dictated {Text.Words(s.Shown).Length} words, finished {t.ElapsedMilliseconds} ms after stopping{(s.Aborted ? ", ended by a key or click" : "")}");

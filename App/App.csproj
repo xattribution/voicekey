@@ -11,7 +11,7 @@
     <ProjectReference Include="../Core/Core.csproj" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Content Include="../native/*.dll" Link="native/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Resource Include="voicekey.ico" />
+    <Resource Include="voicekey.ico" /><Resource Include="warmup.wav" />
     <Using Remove="System.Drawing" /><Using Remove="System.Windows.Forms" />
   </ItemGroup>
 </Project>

@@ -41,42 +41,21 @@ public static partial class Text
         return Join([shown[..cut], string.Join(" ", now[best..])]);
     }
 
-    /// True when a cleanup kept to its job: nothing invented, and not much missing.
-    public static bool SameMessage(string heard, string cleaned)
-    {
-        if (string.IsNullOrWhiteSpace(cleaned)) return false;
-        var h = Words(heard).Select(Bare).Where(w => w.Length > 0).ToList();
-        var c = Words(cleaned).Select(Bare).Where(w => w.Length > 0).ToList();
-        if (h.Count == 0 || c.Count == 0 || cleaned.Length > heard.Length * 1.3 + 12) return false;
-        var pool = h.GroupBy(w => w).ToDictionary(g => g.Key, g => g.Count());
-        int strange = 0;
-        foreach (var w in c)
-        {
-            if (pool.TryGetValue(w, out var n) && n > 0) { pool[w] = n - 1; continue; }
-            // Numbers and joined forms (8443, jared@example.com) are written differently on purpose.
-            if (w.Any(char.IsDigit) || h.Count(x => x.Length > 2 && w.Contains(x)) >= 2) continue;
-            // So is a small spelling fix.
-            if (h.Any(x => Close(x, w))) continue;
-            strange++;
-        }
-        bool digits = c.Any(w => w.Any(char.IsDigit));
-        return strange <= Math.Max(1, h.Count / 12) && (digits || h.Count < 8 || c.Count >= h.Count * 0.4);
-    }
-
-    static bool Close(string a, string b)
-    {
-        if (Math.Abs(a.Length - b.Length) > 2 || a.Length < 4) return false;
-        var d = Enumerable.Range(0, b.Length + 1).ToArray();
-        for (int i = 1; i <= a.Length; i++)
-        {
-            int diag = d[0]; d[0] = i;
-            for (int j = 1; j <= b.Length; j++) { int t = d[j]; d[j] = Math.Min(diag + (a[i - 1] == b[j - 1] ? 0 : 1), Math.Min(d[j], d[j - 1]) + 1); diag = t; }
-        }
-        return d[b.Length] <= Math.Max(1, a.Length / 3);
-    }
-
-    [GeneratedRegex(@"</?t>")] private static partial Regex Tags();
+    [GeneratedRegex(@"(?<=^|[.?!]\s)(?:u+m+|u+h+|e+r+m+|h+m+)(?:[,.]\s*|\s+|$)", RegexOptions.IgnoreCase)] private static partial Regex Opening();
+    [GeneratedRegex(@",?\s+(?:u+m+|u+h+|e+r+m+|h+m+)\b(?!-),?(?=\s|$|[.?!])", RegexOptions.IgnoreCase)] private static partial Regex Middle();
+    // The same one to four words twice in a row. "that that" and "had had" are often meant.
+    [GeneratedRegex(@"\b((?:[\w']+[, ]+){0,3}?[\w']+)(?:,? +\1\b)+", RegexOptions.IgnoreCase)] private static partial Regex Repeats();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
-    /// Model output made safe to type: one line, no wrapper tags or quotes the speaker never said.
-    public static string OneLine(string s) => Spaces().Replace(Tags().Replace(s, ""), " ").Trim();
+
+    /// Drops ums, uhs and stutters, and nothing else.
+    public static string Tidy(string s)
+    {
+        s = Middle().Replace(Opening().Replace(s, ""), "");
+        s = Repeats().Replace(s, m => Meant(m.Groups[1].Value) || m.Groups[1].Value.Any(char.IsDigit) ? m.Value : m.Groups[1].Value);
+        s = Spaces().Replace(s, " ").Trim().TrimStart(',', ' ');
+        // If the first word went, the next one takes its capital.
+        return s.Length > 0 && char.IsLower(s[0]) ? char.ToUpper(s[0]) + s[1..] : s;
+    }
+    static readonly HashSet<string> Doubles = ["that", "had", "very", "really", "so", "no", "yes", "bye", "ha", "knock", "many", "much", "long", "far", "way", "never", "again", "more", "please", "go", "night", "there", "ok", "okay"];
+    static bool Meant(string w) => Doubles.Contains(w.ToLowerInvariant());
 }

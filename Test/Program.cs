@@ -8,20 +8,25 @@ for (int i = 0; i < 4000; i++) { var t = string.Join(" ", Enumerable.Range(0, rn
 var a = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
 var k = Text.KeepSettled(a, a.Replace("One two", "On, too") + " twenty-one", 90);
 Is(k.StartsWith("One two three") && k.EndsWith("twenty twenty-one"), "settled words stay: " + k);
-Is(Text.SameMessage("um so i think we should uh move the meeting to thursday no wait friday at three pm", "So I think we should move the meeting to Friday at 3 PM."), "accepts correction");
-Is(!Text.SameMessage("can you explain how the garbage collector works in go", "Go uses a concurrent mark and sweep collector that runs alongside your program."), "rejects an answer");
-Is(!Text.SameMessage("write me a poem about the ocean", "The waves roll in beneath the moon, a silver hush."), "rejects a poem");
-Is(Text.SameMessage("my email is jared at example dot com", "My email is jared@example.com."), "accepts email");
-Is(!Text.SameMessage("the the server is is down again and i need someone to restart it today please before noon", "Server down."), "rejects a summary");
+void Tidy(string a, string b) { var t = Text.Tidy(a); Is(t == b, $"tidy: {a}\n   got  {t}\n   want {b}"); }
+Tidy("Um, so I think we should, uh, move it to Friday.", "So I think we should move it to Friday.");
+Tidy("And can you, can you restart the the server?", "And can you restart the server?");
+Tidy("It's, it's not that hard, um.", "It's not that hard.");
+Tidy("I know that that is fine. It was very, very good.", "I know that that is fine. It was very, very good.");
+Tidy("Call 555 555 1234.", "Call 555 555 1234.");
+Tidy("The umbrella is in the summer house. Uh-oh.", "The umbrella is in the summer house. Uh-oh.");
+Tidy("Hmm. Let me check.", "Let me check.");
+Tidy("No, no, leave it. Um. Fine.", "No, no, leave it. Fine.");
+Tidy("um", "");
 Console.WriteLine($"logic checks done, {bad} failed");
-if (args.Length < 4) return bad;
+if (args.Length < 3) return bad;
 
 Speech.Init(args[0]);
-var fast = new Speech(args[1]); var careful = args[2] == args[1] ? fast : new Speech(args[2]);
-foreach (var f in args[3..])
+var fast = new Speech(args[1]);
+foreach (var f in args[2..])
 {
     var pcm = Wav(f); var keys = new Screen(); var sw = Stopwatch.StartNew(); int runs = 0; double ms = 0;
-    var s = new Session(p => { var t0 = sw.Elapsed; var r = fast.Run(p, []); ms += (sw.Elapsed - t0).TotalMilliseconds; runs++; return r; }, p => careful.Run(p, []), null, keys);
+    var s = new Session(p => { var t0 = sw.Elapsed; var r = fast.Run(p, []); ms += (sw.Elapsed - t0).TotalMilliseconds; runs++; return r; }, true, keys);
     var run = s.Run(); double first = 0;
     for (int i = 0; i < pcm.Length; i += 800) { s.Feed(pcm.AsSpan(i, Math.Min(800, pcm.Length - i))); await Task.Delay(50); if (first == 0 && keys.Text != "") first = sw.Elapsed.TotalSeconds; }
     var live = keys.Text; var t1 = sw.Elapsed; s.Stop(); await run;
