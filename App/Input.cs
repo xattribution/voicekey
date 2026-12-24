@@ -19,9 +19,9 @@ sealed class Hooks
     readonly Proc _key, _mouse;
     bool _down;
 
-    public Hooks()
+    public Hooks() { _key = OnKey; _mouse = OnMouse; }
+    public void Start()
     {
-        _key = OnKey; _mouse = OnMouse;
         // Their own thread, so a busy window can never slow the whole keyboard down.
         var t = new Thread(() => { var m = GetModuleHandleW(null); SetWindowsHookExW(13, _key, m, 0); SetWindowsHookExW(14, _mouse, m, 0); Dispatcher.Run(); }) { IsBackground = true, Priority = ThreadPriority.Highest };
         t.SetApartmentState(ApartmentState.STA); t.Start();

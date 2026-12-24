@@ -46,10 +46,13 @@ public sealed class Session(Hear hear, Func<string, string> neat, IKeys keys)
                 if (now.Length > Rate * 3) { lock (_gate) _audio.RemoveRange(0, now.Length - Rate); heard = 0; }
                 continue;
             }
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
             var text = await Task.Run(() => hear(now), stop);
+            // On a slow PC shorter stretches keep the text close behind the voice.
+            bool slow = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds > 400;
             if (_stopping) break;
             _typist.Live(neat(Text.Join([.. _done, text])));
-            int cut = CutPoint(now);
+            int cut = CutPoint(now, slow);
             if (cut <= 0) continue;
             var closed = await Task.Run(() => hear(now[..cut]), stop);
             _done.Add(closed);
@@ -89,11 +92,11 @@ public sealed class Session(Hear hear, Func<string, string> neat, IKeys keys)
         return l;
     }
 
-    int CutPoint(float[] a)
+    int CutPoint(float[] a, bool slow)
     {
-        if (a.Length < Shortest) return 0;
+        if (a.Length < (slow ? Shortest / 3 : Shortest)) return 0;
         if (Level(a, a.Length - Quiet, a.Length) < _floor && Levels(a[^Quiet..]).Count(x => x > _floor) <= 2) return a.Length - Quiet / 2;
-        if (a.Length < Longest) return 0;
+        if (a.Length < (slow ? Longest / 2 : Longest)) return 0;
         // No pause in sight: the quietest 200 ms of the last fifteen seconds, short of the very end.
         var l = Levels(a); int best = l.Length - 50; float low = float.MaxValue;
         for (int i = l.Length - 750; i < l.Length - 50; i++) { float s = 0; for (int k = 0; k < 10; k++) s += l[i + k]; if (s < low) { low = s; best = i + 5; } }

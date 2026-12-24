@@ -10,6 +10,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run(args);
+        if (args.Contains("--picture")) return SelfTest.Picture(args[^1]);
         using var one = new Mutex(true, "Voicekey.One", out var mine);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Voicekey.Show");
         if (!mine) { show.Set(); return 0; }
@@ -29,6 +30,7 @@ static class Program
         engine.Failed += m => app.Dispatcher.BeginInvoke(() => tray.ShowBalloonTip(5000, "Dictation stopped", m, Forms.ToolTipIcon.Warning));
         engine.Needed += Open;
 
+        engine.Hooks.Start();
         _ = engine.Start();
         if (!args.Contains("--tray")) Open();
         app.Run();

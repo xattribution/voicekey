@@ -31,4 +31,20 @@ static class SelfTest
         }
         catch (Exception e) { o.WriteLine(e); return 1; }
     }
+
+    /// voicekey --picture out.png  draws the settings window and the meter without showing them on screen.
+    public static int Picture(string file)
+    {
+        var app = new System.Windows.Application { ThemeMode = System.Windows.ThemeMode.System };
+        var e = new Engine();
+        void Save(System.Windows.Window w, string to)
+        {
+            w.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual; w.ShowActivated = false; w.ShowInTaskbar = false; w.Left = -4000; w.Top = 0; w.Show();
+            w.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var c = (System.Windows.FrameworkElement)w.Content; var b = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(c.ActualWidth * 2), (int)(c.ActualHeight * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+            b.Render(c); var p = new System.Windows.Media.Imaging.PngBitmapEncoder(); p.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b)); using var f = File.Create(to); p.Save(f); w.Close();
+        }
+        Save(new SettingsWindow(e), file); Save(new Overlay(e), Path.ChangeExtension(file, ".meter.png"));
+        return 0;
+    }
 }
