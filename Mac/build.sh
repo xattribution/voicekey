@@ -22,9 +22,10 @@ iconutil -c icns voicekey.iconset -o "$c/Resources/voicekey.icns"
 cp MenuIcon*.png ../App/cleanup.onnx ../App/cleanup.txt ../App/warmup.wav "$c/Resources/"
 sed "s/VERSION/$version/" Info.plist > "$c/Info.plist"
 rm -rf "$out/bridge"
-stamp=$([ "$sign" = - ] && echo --timestamp=none || echo --timestamp)
-for f in "$c"/Frameworks/*.dylib; do codesign --force $stamp --options runtime -s "$sign" "$f"; done
-codesign --force $stamp --options runtime --entitlements Voicekey.entitlements -s "$sign" "$app"
+# A build signed only for this Mac has no team, so the hardened runtime would refuse its own libraries.
+stamp=$([ "$sign" = - ] && echo --timestamp=none || echo --timestamp --options runtime)
+for f in "$c"/Frameworks/*.dylib; do codesign --force $stamp -s "$sign" "$f"; done
+codesign --force $stamp --entitlements Voicekey.entitlements -s "$sign" "$app"
 codesign --verify --deep --strict "$app"
 mkdir "$out/dmg"; cp -R "$app" "$out/dmg/"; ln -s /Applications "$out/dmg/Applications"
 hdiutil create -quiet -volname Voicekey -srcfolder "$out/dmg" -format UDZO -ov "$out/Voicekey.dmg"; rm -rf "$out/dmg"
