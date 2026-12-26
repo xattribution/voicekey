@@ -100,10 +100,9 @@ sealed class Keyboard : IKeys
             }
             else
             {
-                // Like a key held down: many presses, one release.
+                // Each press needs its own release: Windows merges presses that come without one.
                 var (vk, scan, ext) = s.Move switch { Move.Left => ((ushort)0x25, (ushort)0x4B, 1), Move.Right => ((ushort)0x27, (ushort)0x4D, 1), _ => ((ushort)8, (ushort)0x0E, 0) };
-                for (int i = 0; i < s.Count; i++) q.Add(K(vk, scan, ext));
-                q.Add(K(vk, scan, ext | 2));
+                for (int i = 0; i < s.Count; i++) { q.Add(K(vk, scan, ext)); q.Add(K(vk, scan, ext | 2)); }
             }
             if (!Send(q)) return false;
         }
@@ -118,7 +117,7 @@ sealed class Keyboard : IKeys
             if (_off || GetForegroundWindow() != Window) { _off = true; return false; }
             var began = System.Diagnostics.Stopwatch.GetTimestamp();
             if (SendInput(part.Length, part, Marshal.SizeOf<INPUT>()) == 0) { _off = true; return false; }
-            if (part.Length >= 16) _keyTime = _keyTime * 0.8 + 0.2 * System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds / part.Length;
+            if (part.Length >= 16) _keyTime = _keyTime * 0.8 + 0.2 * System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds / (part.Length / 2);
         }
         return true;
     }
