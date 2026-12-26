@@ -34,6 +34,7 @@ static class SelfTest
     [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool CloseHandle(nint h);
     [System.Runtime.InteropServices.DllImport("ntdll")] static extern int NtQueryInformationThread(nint h, int what, out nint start, int size, nint got);
     static nint Began(int id) { var h = OpenThread(0x40, false, id); if (h == 0) return 0; NtQueryInformationThread(h, 9, out var at, nint.Size, 0); CloseHandle(h); return at; }
+    static string Side(Process? p) { try { p!.Refresh(); return $"; helper {p.TotalProcessorTime.TotalSeconds:0.0} s, {p.WorkingSet64 >> 20} MB"; } catch (Exception e) when (e is InvalidOperationException or NullReferenceException or System.ComponentModel.Win32Exception) { return "; helper closed"; } }
     static string Use(ref TimeSpan cpu) { using var p = Process.GetCurrentProcess(); var now = p.TotalProcessorTime; var d = now - cpu; cpu = now; return $"{d.TotalSeconds:0.0} s of processor time, {p.WorkingSet64 >> 20} MB in memory, {p.PrivateMemorySize64 >> 20} MB reserved"; }
     public static int Run(string[] args)
     {
@@ -42,8 +43,8 @@ static class SelfTest
         {
             var set = Settings.Load();
             var cpu = TimeSpan.Zero; var sw = Stopwatch.StartNew();
-            var model = new Model(Engine.OpenSpeech, x => o.WriteLine("  " + x)); var hold = model.Use(); var speech = model.Get();
-            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Dictation.WarmUp(speech, Engine.Warmup()); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms, {Use(ref cpu)}");
+            var model = new Model(Engine.OpenHelper, x => o.WriteLine("  " + x)); var hold = model.Use(); var speech = model.Get(); Process? side = Process.GetProcessesByName("Voicekey").FirstOrDefault(x => x.Id != Environment.ProcessId && x.StartTime > Process.GetCurrentProcess().StartTime);
+            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Dictation.WarmUp(speech, Engine.Warmup()); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms, {Use(ref cpu)}{Side(side)}");
             foreach (var f in args[(at + 2)..])
             {
                 using var r = new WaveFileReader(f); var b = new byte[r.Length]; int n = r.Read(b); var pcm = new float[n / 2]; for (int i = 0; i < pcm.Length; i++) pcm[i] = BitConverter.ToInt16(b, i * 2) / 32768f;
@@ -52,10 +53,10 @@ static class SelfTest
                     t => Text.Spell(set.CleanUp ? cutter.Clean(Text.Tidy(t)) : t, set.Words), page);
                 var run = Task.Run(() => ses.Run()); for (int i = 0; i < pcm.Length; i += 480) { ses.Feed(pcm.AsSpan(i, Math.Min(480, pcm.Length - i))); Thread.Sleep(30); }
                 var shown = page.Text; int del = page.Deleted; var t1 = Stopwatch.GetTimestamp(); ses.Stop(); run.Wait();
-                o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates, {Use(ref cpu)}\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping, {page.Deleted - del} characters deleted\n  LIVE  {shown}\n  FINAL {page.Text}");
+                o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates, {Use(ref cpu)}{Side(side)}\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping, {page.Deleted - del} characters deleted\n  LIVE  {shown}\n  FINAL {page.Text}");
             }
-            hold.Dispose(); Use(ref cpu); o.WriteLine($"\nresting: {Busy(3000)}, {Use(ref cpu)}");
-            model.Free(); o.WriteLine($"after unloading: {Busy(6000)}, {Use(ref cpu)}");
+            hold.Dispose(); Use(ref cpu); o.WriteLine($"\nresting: {Busy(3000)}, {Use(ref cpu)}{Side(side)}");
+            model.Free(); o.WriteLine($"after unloading: {Busy(6000)}, {Use(ref cpu)}{Side(side)}");
             using (model.Use()) { sw.Restart(); var pcm = new float[48000]; new Random(1).NextBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pcm.AsSpan(0, 1))); model.Get().Run(pcm, []); o.WriteLine($"back and answering in {sw.ElapsedMilliseconds} ms"); }
             return 0;
         }

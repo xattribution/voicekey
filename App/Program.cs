@@ -9,6 +9,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--speech", var from, var to]) return Helper.Serve(from, to, Engine.OpenSpeech);
         if (args.Contains("--selftest")) return SelfTest.Run(args);
         if (args.Contains("--typetest")) return SelfTest.Typing(args[^1]);
         if (args.Contains("--picture")) return SelfTest.Picture(args[^1]);
@@ -56,12 +57,13 @@ sealed class Engine : IDesk
 
     public Engine()
     {
-        Talk = new(this, OpenSpeech, LoadCutter);
+        Talk = new(this, OpenHelper, LoadCutter);
         Talk.Model.Freed += () => SetProcessWorkingSetSize(-1, -1, -1);
         Hooks = new(Talk.Gesture) { Key = () => Set.Key };
         Hooks.Touched += Talk.Touched;
     }
 
+    public static ISpeech OpenHelper() => new Helper(Environment.ProcessPath!, "--speech");
     public static Speech OpenSpeech() { Speech.Init(Path.Combine(AppContext.BaseDirectory, "native")); return new(File.Path_, Threads); }
 
     public async Task Start()

@@ -2,11 +2,11 @@ namespace Voicekey;
 
 /// The speech model, in memory only while it is being used. It takes about a second to come
 /// back, and what is said meanwhile is recorded, so nothing is lost.
-public sealed class Model(Func<Speech> open, Action<string> log)
+public sealed class Model(Func<ISpeech> open, Action<string> log)
 {
-    public static readonly TimeSpan Idle = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan Idle = TimeSpan.FromMinutes(3);
     readonly object _gate = new();
-    Speech? _speech; int _users; Timer? _timer; Action? _freed;
+    ISpeech? _speech; int _users; Timer? _timer; Action? _freed;
 
     /// Called after the memory was given back.
     public event Action? Freed { add => _freed += value; remove => _freed -= value; }
@@ -15,7 +15,7 @@ public sealed class Model(Func<Speech> open, Action<string> log)
     /// Holds the model in memory until the returned handle is disposed.
     public IDisposable Use() { lock (_gate) { _users++; _timer?.Dispose(); _timer = null; } return new Handle(this); }
 
-    public Speech Get()
+    public ISpeech Get()
     {
         lock (_gate)
         {
@@ -23,6 +23,19 @@ public sealed class Model(Func<Speech> open, Action<string> log)
             var began = System.Diagnostics.Stopwatch.GetTimestamp(); _speech = open();
             log($"Speech model loaded on {_speech.Backend} in {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms");
             return _speech;
+        }
+    }
+
+    /// Transcribes, and starts the engine again once if it had stopped.
+    public string Run(ReadOnlyMemory<float> pcm, IReadOnlyList<string> words)
+    {
+        var s = Get();
+        try { return s.Run(pcm, words); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            log("The speech engine stopped and is starting again: " + e.Message);
+            lock (_gate) if (ReferenceEquals(_speech, s)) { s.Dispose(); _speech = null; }
+            return Get().Run(pcm, words);
         }
     }
 

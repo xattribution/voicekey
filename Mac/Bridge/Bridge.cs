@@ -46,7 +46,7 @@ static unsafe class Bridge
         }
     }
 
-    static Speech Open() { Speech.Init(Path.Combine(_app, "Frameworks")); return new(ModelFile.Parakeet(_home).Path_, 2); }
+    static ISpeech Open() { Speech.Init(Path.Combine(_app, "Frameworks")); return new Speech(ModelFile.Parakeet(_home).Path_, 2); }
     static Cutter Load() => new(File.ReadAllBytes(Path.Combine(_app, "Resources", "cleanup.onnx")), Cutter.Lines(File.ReadAllBytes(Path.Combine(_app, "Resources", "cleanup.txt"))));
     static float[] Wav(string f) { var b = File.ReadAllBytes(f); var r = new float[(b.Length - 44) / 2]; for (int i = 0; i < r.Length; i++) r[i] = BitConverter.ToInt16(b, 44 + i * 2) / 32768f; return r; }
 

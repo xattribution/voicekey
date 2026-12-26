@@ -43,7 +43,7 @@ public sealed class Dictation
     Session? _session; volatile Session? _live; volatile ITarget? _keys; volatile bool _mic; CancellationTokenSource? _stop; IDisposable? _hold;
     long _lastWindow; volatile bool _continues;
 
-    public Dictation(IDesk desk, Func<Speech> speech, Func<Cutter> cutter)
+    public Dictation(IDesk desk, Func<ISpeech> speech, Func<Cutter> cutter)
     {
         _desk = desk; _load = cutter; Model = new(speech, desk.Log);
         Gesture.Begin = Begin; Gesture.Confirm = () => _ = Dictate(); Gesture.Cancel = Cancel; Gesture.End = End;
@@ -67,7 +67,7 @@ public sealed class Dictation
 
     /// The first run of each length compiles code for the graphics card, and only real speech
     /// reaches all of it. Do that before the first dictation, not during it.
-    public static void WarmUp(Speech speech, float[] once)
+    public static void WarmUp(ISpeech speech, float[] once)
     {
         var pcm = new float[32 * Session.Rate]; for (int i = 0; i < pcm.Length; i++) pcm[i] = once[i % once.Length];
         foreach (var s in new[] { 1, 2, 4, 8, 16, 32 }) speech.Run(pcm.AsMemory(0, s * Session.Rate), ["Voicekey"]);
@@ -121,7 +121,7 @@ public sealed class Dictation
             if (_continues && keys.Id == _lastWindow) keys.Lead = " ";
             _continues = false;
             var words = _desk.Words.ToArray(); bool tidy = _desk.CleanUp;
-            var s = _session = new Session(p => Model.Get().Run(p, words), t => Text.Spell(tidy ? _cutter!.Clean(Text.Tidy(t)) : t, words), keys);
+            var s = _session = new Session(p => Model.Run(p, words), t => Text.Spell(tidy ? _cutter!.Clean(Text.Tidy(t)) : t, words), keys);
             lock (_gate) { foreach (var f in _early) s.Feed(f); _early.Clear(); _live = s; }
             To(Mode.Listening);
             if (!Model.Loaded) _ = Task.Run(Model.Get);

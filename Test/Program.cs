@@ -1,4 +1,5 @@
 using System.Diagnostics; using Voicekey;
+if (args is ["--speech", var from, var to]) return Helper.Serve(from, to, () => { Speech.Init(Environment.GetEnvironmentVariable("VK_NATIVE")!); return new Speech(Environment.GetEnvironmentVariable("VK_MODEL")!); });
 int bad = 0; void Is(bool ok, string what) { if (!ok) { bad++; Console.WriteLine("FAIL " + what); } }
 
 // The screen must equal the target after any sequence of edits.
@@ -96,6 +97,15 @@ if (args.Length == 2 && args[0] == "exam")
 if (args.Length < 3) return bad;
 
 Speech.Init(args[0]);
+if (args is [_, _, "helper"])
+{
+    Func<ISpeech> make = () => new Helper(Environment.ProcessPath!, "--speech"); Environment.SetEnvironmentVariable("VK_NATIVE", args[0]); Environment.SetEnvironmentVariable("VK_MODEL", args[1]);
+    var m = new Model(make, Console.WriteLine); using var u = m.Use(); var jfk = Wav(Path.Combine(AppContext.BaseDirectory, "cleanup", "warmup.wav"));
+    var said = m.Run(jfk, ["Voicekey"]); Is(said.StartsWith("And so, my fellow Americans"), "helper answers: " + said);
+    foreach (var p in Process.GetProcessesByName("Test").Where(p => p.Id != Environment.ProcessId)) p.Kill();
+    Is(m.Run(jfk, []) == said, "a helper that died is replaced"); u.Dispose(); m.Free(); Thread.Sleep(500);
+    Is(Process.GetProcessesByName("Test").Length == 1, "no helper is left behind"); Console.WriteLine($"helper checks done, {bad} failed"); return bad;
+}
 var fast = new Speech(args[1]);
 foreach (var f in args[2..])
 {

@@ -4,7 +4,7 @@ namespace Voicekey;
 
 /// Speech models, through transcribe.cpp 0.6.0. The params struct is filled in by
 /// the library, then edited at the offsets of its x64 layout.
-public sealed unsafe class Speech : IDisposable
+public sealed unsafe class Speech : ISpeech
 {
     const string L = "transcribe";
     [DllImport(L)] static extern int transcribe_init_backends([MarshalAs(UnmanagedType.LPUTF8Str)] string dir);
