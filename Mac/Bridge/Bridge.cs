@@ -71,12 +71,8 @@ static unsafe class Bridge
     static void Fetch(delegate* unmanaged<double, void> at, delegate* unmanaged<byte*, void> end)
     {
         nint a = (nint)at, e = (nint)end;
-        Task.Run(async () =>
-        {
-            var m = ModelFile.Parakeet(_home); string wrong = "";
-            try { await m.Fetch(n => At(a, n / (double)m.Size), default); } catch (Exception x) { _desk.Log(x.ToString()); wrong = x.Message; }
-            End(e, wrong);
-        });
+        var m = ModelFile.Parakeet(_home);
+        Download.Run(m, n => At(a, n / (double)m.Size), _desk.Log).ContinueWith(t => End(e, t.Result));
         static void At(nint f, double x) => ((delegate* unmanaged<double, void>)f)(x);
         static void End(nint f, string s) => Text8((delegate* unmanaged<byte*, void>)f, s);
     }
@@ -110,5 +106,13 @@ static unsafe class Bridge
             foreach (var s in steps) switch (s.Move) { case Move.Left: _at -= s.Count; break; case Move.Right: _at += s.Count; break; case Move.Back: Text = Text.Remove(_at - s.Count, s.Count); _at -= s.Count; break; case Move.Type: Text = Text.Insert(_at, s.Text); _at += s.Text.Length; break; }
             return true;
         }
+    }
+}
+
+static class Download
+{
+    public static async Task<string> Run(ModelFile m, Action<long> at, Action<string> log)
+    {
+        try { await m.Fetch(at, default); return ""; } catch (Exception x) { log(x.ToString()); return x.Message; }
     }
 }
