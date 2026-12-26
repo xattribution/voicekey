@@ -67,6 +67,8 @@ using (var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine
 var calm = string.Join(" ", File.ReadLines(Path.Combine(home, "final.tsv")).Select(l => l.Split('\t')).Where(p => p[1] == "=" && p[0].Split(' ').Length > 5).Select(p => p[0]));
 var after = cutter.Clean(calm); Is(Text.Words(calm).Length - Text.Words(after).Length <= 3, $"long text keeps its words: {Text.Words(calm).Length} to {Text.Words(after).Length}");
 var slipped = calm + " Move it to Thursday, no wait, Friday at three. " + calm; var mended = cutter.Clean(slipped); Is(mended.Contains("Move it to Friday at three.") && Text.Words(slipped).Length - Text.Words(mended).Length is >= 3 and <= 9, $"a slip in the middle of a long text ({Text.Words(slipped).Length} to {Text.Words(mended).Length})");
+foreach (var keep in new[] { "The old plan was to drive up in the morning, but the road is closed until noon, so we would be better off leaving after lunch.", "I wanted to paint it myself, but the landlord hired someone.", "My first idea was to use the red one, and then I saw the blue one in the shop.", "We used to meet on Mondays at the office, but now we meet on Tuesdays online.", "It started raining around six, and the game was called off." })
+    Is(cutter.Clean(keep) == keep, "a real clause was dropped: " + cutter.Clean(keep));
 Is(cutter.Clean("") == "" && cutter.Clean("Okay.") == "Okay." && cutter.Clean(new string('x', 5000) + " yes") != "", "odd input");
 
 // Hold to talk, two taps to stay on, one tap for nothing.

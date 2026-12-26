@@ -31,7 +31,28 @@ public sealed class Cutter : IDisposable
         if (words.Length < 2) return text;
         var p = Odds(words);
         var gone = p.Select(x => x > Sure).ToArray();
+        Doubt(words, gone);
         return gone.Contains(true) && gone.Contains(false) ? Text.Without(words, gone) : text;
+    }
+
+    static readonly HashSet<string> Cues = ["no", "wait", "sorry", "actually", "mean", "meant", "scratch", "forget", "never", "correction", "rather", "oops", "delete", "strike", "ignore", "make", "well", "nope"];
+
+    /// Dropping four words or more takes proof: the speaker said something like "no wait" or
+    /// "scratch that", or began the same words again. Without it, everything stays.
+    static void Doubt(string[] words, bool[] gone)
+    {
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (!gone[i]) continue;
+            int end = i; while (end < words.Length && gone[end]) end++;
+            var run = words[i..end].Select(Text.Bare).Where(w => w.Length > 0).ToArray();
+            if (run.Length >= 4 && !run.TakeLast(6).Any(Cues.Contains))
+            {
+                var next = words[end..Math.Min(words.Length, end + run.Length + 3)].Select(Text.Bare).ToHashSet();
+                if (run.Count(next.Contains) * 2 < run.Length) for (int k = i; k < end; k++) gone[k] = false;
+            }
+            i = end;
+        }
     }
 
     public float[] Odds(string[] words)

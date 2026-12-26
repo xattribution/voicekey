@@ -21,6 +21,19 @@ static class SelfTest
             return true;
         }
     }
+    /// The threads that worked during the wait, and the library each one started in.
+    static string Busy(int ms)
+    {
+        static Dictionary<int, (double Ms, nint At)> Look() { using var p = Process.GetCurrentProcess(); var d = new Dictionary<int, (double, nint)>(); foreach (ProcessThread t in p.Threads) try { d[t.Id] = (t.TotalProcessorTime.TotalMilliseconds, Began(t.Id)); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } return d; }
+        var a = Look(); Thread.Sleep(ms); var b = Look(); using var me = Process.GetCurrentProcess(); var mods = me.Modules.Cast<ProcessModule>().ToArray();
+        var hot = b.Select(x => (Ms: x.Value.Ms - (a.TryGetValue(x.Key, out var y) ? y.Ms : 0), x.Value.At)).Where(x => x.Ms > 20).OrderByDescending(x => x.Ms).Take(5)
+            .Select(x => $"{x.Ms:0} ms in {mods.FirstOrDefault(m => x.At >= m.BaseAddress && x.At < m.BaseAddress + m.ModuleMemorySize)?.ModuleName ?? "?"}");
+        return "busy threads: " + (hot.Any() ? string.Join(", ", hot) : "none");
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32")] static extern nint OpenThread(int access, bool inherit, int id);
+    [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool CloseHandle(nint h);
+    [System.Runtime.InteropServices.DllImport("ntdll")] static extern int NtQueryInformationThread(nint h, int what, out nint start, int size, nint got);
+    static nint Began(int id) { var h = OpenThread(0x40, false, id); if (h == 0) return 0; NtQueryInformationThread(h, 9, out var at, nint.Size, 0); CloseHandle(h); return at; }
     static string Use(ref TimeSpan cpu) { using var p = Process.GetCurrentProcess(); var now = p.TotalProcessorTime; var d = now - cpu; cpu = now; return $"{d.TotalSeconds:0.0} s of processor time, {p.WorkingSet64 >> 20} MB in memory, {p.PrivateMemorySize64 >> 20} MB reserved"; }
     public static int Run(string[] args)
     {
@@ -41,8 +54,8 @@ static class SelfTest
                 var shown = page.Text; int del = page.Deleted; var t1 = Stopwatch.GetTimestamp(); ses.Stop(); run.Wait();
                 o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates, {Use(ref cpu)}\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping, {page.Deleted - del} characters deleted\n  LIVE  {shown}\n  FINAL {page.Text}");
             }
-            hold.Dispose(); Thread.Sleep(3000); o.WriteLine($"\nresting: {Use(ref cpu)}");
-            model.Free(); Thread.Sleep(3000); o.WriteLine($"after unloading: {Use(ref cpu)}");
+            hold.Dispose(); Use(ref cpu); o.WriteLine($"\nresting: {Busy(3000)}, {Use(ref cpu)}");
+            model.Free(); o.WriteLine($"after unloading: {Busy(6000)}, {Use(ref cpu)}");
             using (model.Use()) { sw.Restart(); var pcm = new float[48000]; new Random(1).NextBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pcm.AsSpan(0, 1))); model.Get().Run(pcm, []); o.WriteLine($"back and answering in {sw.ElapsedMilliseconds} ms"); }
             return 0;
         }
