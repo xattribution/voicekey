@@ -11,7 +11,9 @@ sealed class Settings
     public bool CleanUp { get; set; } = true;
     public List<string> Words { get; set; } = [];
 
-    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Voicekey");
+    /// The installer test runs under another name, beside a real copy.
+    public static readonly string Name = Environment.GetEnvironmentVariable("VOICEKEY_NAME") ?? "Voicekey";
+    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name);
     static string File_ => Path.Combine(Home, "settings.json");
     static readonly JsonSerializerOptions Nice = new() { WriteIndented = true };
     public static bool First => !File.Exists(File_);

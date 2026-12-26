@@ -13,10 +13,10 @@ static class Program
         if (args.Contains("--selftest")) return SelfTest.Run(args);
         if (args.Contains("--typetest")) return SelfTest.Typing(args[^1]);
         if (args.Contains("--picture")) return SelfTest.Picture(args[^1]);
-        using var one = new Mutex(true, "Voicekey.One", out var mine);
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Voicekey.Show");
+        using var one = new Mutex(true, Settings.Name + ".One", out var mine);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, Settings.Name + ".Show");
         if (!mine) { show.Set(); return 0; }
-        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Voicekey.Quit"); // the installer and uninstaller set this
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, Settings.Name + ".Quit"); // the installer and uninstaller set this
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.System };
         app.DispatcherUnhandledException += (_, e) => { Settings.Log(e.Exception.ToString()); e.Handled = true; };
         var engine = new Engine();
