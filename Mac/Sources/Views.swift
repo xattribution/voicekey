@@ -87,15 +87,17 @@ struct SettingsView: View {
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var item: NSStatusItem!, window: NSWindow?, panel = MeterPanel(), watch: Any?, timer: Timer?
+    var item: NSStatusItem!, window: NSWindow?, panel = MeterPanel(), watch: Any?, timer: Timer?, idle: NSImage?, live: NSImage?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(named: "MenuIcon"); image?.isTemplate = true; image?.size = NSSize(width: 18, height: 18); image?.accessibilityDescription = "Voicekey"; item.button?.image = image
-        let menu = NSMenu(); menu.addItem(withTitle: "Settings", action: #selector(showSettings), keyEquivalent: ","); menu.addItem(.separator()); menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); item.menu = menu
+        let image = NSImage(named: "MenuIcon"); image?.isTemplate = true; image?.size = NSSize(width: 18, height: 18); image?.accessibilityDescription = "Voicekey"; item.button?.image = image; idle = image
+        // The same picture in red while it listens.
+        if let image { let red = NSImage(size: image.size, flipped: false) { r in image.draw(in: r); NSColor.systemRed.set(); r.fill(using: .sourceAtop); return true }; red.accessibilityDescription = "Voicekey, listening"; live = red }
+        let menu = NSMenu(); menu.addItem(withTitle: "Settings", action: #selector(showSettings), keyEquivalent: ","); menu.addItem(withTitle: "Uninstall", action: #selector(uninstall), keyEquivalent: ""); menu.addItem(.separator()); menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); item.menu = menu
         Core.shared.openSettings = { [weak self] in self?.showSettings() }
         Core.shared.open(); Core.shared.start()
-        watch = State.shared.$mode.sink { [weak self] m in self?.panel.follow(m) }
+        watch = State.shared.$mode.sink { [weak self] m in self?.panel.follow(m); self?.item.button?.image = m == 3 ? self?.live : self?.idle }
         // macOS does not say when permission is given, so look until it is.
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { t in
             MainActor.assumeIsolated {
@@ -109,6 +111,19 @@ struct SettingsView: View {
     func applicationWillTerminate(_ n: Notification) { UserDefaults.standard.synchronize(); _exit(0) }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { showSettings(); return false }
 
+    @objc func uninstall() {
+        let a = NSAlert(); a.messageText = "Uninstall Voicekey?"; a.informativeText = "This removes the app, its settings, My words and the speech model."
+        a.addButton(withTitle: "Uninstall").hasDestructiveAction = true; a.addButton(withTitle: "Cancel"); NSApp.activate()
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        do { try FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil) }
+        catch { let e = NSAlert(); e.messageText = "Voicekey could not be moved to the Trash"; e.informativeText = error.localizedDescription; e.runModal(); return }
+        try? SMAppService.mainApp.unregister()
+        Core.logQueue.sync { try? FileManager.default.removeItem(at: Core.shared.home) }
+        let id = Bundle.main.bundleIdentifier!
+        for service in ["Microphone", "Accessibility"] { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil"); p.arguments = ["reset", service, id]; try? p.run(); p.waitUntilExit() }
+        UserDefaults.standard.removePersistentDomain(forName: id); UserDefaults.standard.synchronize()
+        _exit(0)
+    }
     @objc func showSettings() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))

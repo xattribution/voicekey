@@ -10,6 +10,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with: { dotnet-version: 10.0.x }
       - run: dotnet run --project Test
+      - run: command -v makensis || [ -x '/c/Program Files (x86)/NSIS/makensis.exe' ] || choco install nsis -y --no-progress
+        shell: bash
       - run: ./build.sh nosign
         shell: bash
       - name: Type with real keystrokes
@@ -19,3 +21,6 @@ jobs:
           if (-not $p.WaitForExit(240000)) { $p.Kill(); 'timed out' }
           Get-Content type.txt
           exit $p.ExitCode
+      - name: Install and uninstall
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File Test/setup.ps1 dist/Voicekey-Setup.exe

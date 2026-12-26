@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/Voicekey.exe. Run in Git Bash on Windows with the .NET 10 SDK.
+# Builds dist/Voicekey.exe and its installer, dist/Voicekey-Setup.exe. Run in Git Bash on Windows with the .NET 10 SDK and NSIS 3.
 #   ./build.sh          build and sign
 #   ./build.sh nosign   build only
 set -eu
@@ -20,4 +20,12 @@ dotnet publish App/App.csproj -c Release -o dist --nologo -v q
 [ "${1:-}" = nosign ] || tools/sign.sh dist/Voicekey.exe
 # Signing in place on a network share drops the right to run the file. Take the folder's rights again.
 MSYS_NO_PATHCONV=1 icacls 'dist\Voicekey.exe' /reset >/dev/null
-ls -l dist/Voicekey.exe
+makensis=$(command -v makensis || echo "/c/Program Files (x86)/NSIS/makensis.exe")
+version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' App/App.csproj)
+if [ "${1:-}" = nosign ]; then "$makensis" -V2 -NOCD "-DVERSION=$version" App/setup.nsi
+else
+	"$makensis" -V2 -NOCD "-DVERSION=$version" "-DSH=$(cygpath -m "$(command -v sh)")" App/setup.nsi
+	tools/sign.sh dist/Voicekey-Setup.exe
+	MSYS_NO_PATHCONV=1 icacls 'dist\Voicekey-Setup.exe' /reset >/dev/null
+fi
+ls -l dist/*.exe

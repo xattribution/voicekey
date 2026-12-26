@@ -8,7 +8,7 @@ Voicekey types what you say into any program, while you are still talking. It ru
 
 ### Windows
 
-1. Download **Voicekey.exe** from [Releases](https://github.com/xattribution/voicekey/releases/latest) and run it.
+1. Download **Voicekey-Setup.exe** from [Releases](https://github.com/xattribution/voicekey/releases/latest) and run it.
 2. Press **Download** once to get the speech model (0.5 GB).
 3. Click into any text box, hold **Right Ctrl**, talk, and let go.
 
@@ -30,7 +30,7 @@ Any other key, or a mouse click, also stops it and leaves the text as it is.
 
 ## Settings
 
-Click the Voicekey icon near the clock on Windows, or in the menu bar on a Mac.
+Click the Voicekey icon by the clock on Windows, or in the menu bar on a Mac. The icon is red while it listens.
 
 | Setting | What it does |
 |---|---|
@@ -39,6 +39,11 @@ Click the Voicekey icon near the clock on Windows, or in the menu bar on a Mac.
 | Clean up what I say | Leave out ums, repeats and things you take back |
 | My words | Names and terms, one per line, spelled the way you want them typed |
 | Start with Windows / Open at login | Have it ready after you sign in |
+
+## Uninstall
+
+- **Windows:** open Settings, then Apps, then Installed apps. Find Voicekey and choose Uninstall. It removes the app, your settings and the speech model. Untick the second box to keep your settings and the model.
+- **Mac:** click the Voicekey icon in the menu bar and choose **Uninstall**.
 
 ## Needs
 
@@ -77,7 +82,7 @@ The next time you press the key, the model takes about 0.7 seconds to load. It r
 
 ### Build it
 
-- **Windows:** in Git Bash with the .NET 10 SDK, run `./build.sh nosign`.
+- **Windows:** in Git Bash with the .NET 10 SDK and NSIS 3, run `./build.sh nosign`.
 - **Mac:** with Xcode and the .NET 10 SDK, run `Mac/build.sh`.
 - **Tests:** `dotnet run --project Test`
 - **Speed test** on a 16 kHz mono WAV: `Voicekey.exe --selftest out.txt file.wav`

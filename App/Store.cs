@@ -26,10 +26,7 @@ sealed class Settings
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
             if (!value) { k.DeleteValue("Voicekey", false); return; }
-            // Started from a copy on this PC, so it works before network drives connect.
-            var here = Environment.ProcessPath!; var local = Path.Combine(Home, "Voicekey.exe");
-            if (!string.Equals(here, local, StringComparison.OrdinalIgnoreCase)) { Directory.CreateDirectory(Home); File.Copy(here, local, true); }
-            k.SetValue("Voicekey", $"\"{local}\" --tray");
+            k.SetValue("Voicekey", $"\"{Environment.ProcessPath}\" --tray");
         }
     }
 
@@ -43,4 +40,27 @@ sealed class Settings
         }
         catch (IOException) { }
     }
+}
+
+static class Tray
+{
+    /// Windows 11 hides new icons behind the arrow by the clock. Show ours, unless the person has already chosen.
+    public static async Task ShowByClock()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            await Task.Delay(1000);
+            using var all = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings"); if (all is null) return;
+            foreach (var name in all.GetSubKeyNames())
+            {
+                using var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings\" + name, true);
+                if (k?.GetValue("ExecutablePath") is not string path || !Same(path)) continue;
+                if (k.GetValue("IsPromoted") is null) k.SetValue("IsPromoted", 1);
+                return;
+            }
+        }
+    }
+    /// Windows may write the start of the path as a folder's ID, so compare what follows it.
+    static bool Same(string path) => string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith('{') && path.IndexOf('}') is > 0 and var i && Environment.ProcessPath!.EndsWith(path[(i + 1)..], StringComparison.OrdinalIgnoreCase);
 }

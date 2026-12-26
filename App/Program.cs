@@ -16,6 +16,7 @@ static class Program
         using var one = new Mutex(true, "Voicekey.One", out var mine);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Voicekey.Show");
         if (!mine) { show.Set(); return 0; }
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Voicekey.Quit"); // the installer and uninstaller set this
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.System };
         app.DispatcherUnhandledException += (_, e) => { Settings.Log(e.Exception.ToString()); e.Handled = true; };
         var engine = new Engine();
@@ -24,11 +25,20 @@ static class Program
         void Open() => app.Dispatcher.Invoke(() => { if (window is null) { window = new SettingsWindow(engine); window.Closed += (_, _) => window = null; window.Show(); } window.WindowState = WindowState.Normal; window.Activate(); });
         new Thread(() => { while (show.WaitOne()) Open(); }) { IsBackground = true }.Start();
 
-        using var icon = new System.Drawing.Icon(Application.GetResourceStream(new Uri("pack://application:,,,/voicekey.ico")).Stream);
+        new Thread(() => { quit.WaitOne(); app.Dispatcher.BeginInvoke(() => app.Shutdown()); }) { IsBackground = true }.Start();
+        static System.Drawing.Icon Picture(string name) => new(Application.GetResourceStream(new Uri("pack://application:,,,/" + name)).Stream, Forms.SystemInformation.SmallIconSize);
+        using var icon = Picture("voicekey.ico"); using var live = Picture("listening.ico");
         using var tray = new Forms.NotifyIcon { Icon = icon, Text = "Voicekey", Visible = true, ContextMenuStrip = new() };
         tray.ContextMenuStrip.Items.Add("Settings", null, (_, _) => Open());
         tray.ContextMenuStrip.Items.Add("Quit", null, (_, _) => app.Shutdown());
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Open(); };
+        void Follow()
+        {
+            tray.Icon = engine.Talk.Now == Dictation.Mode.Listening ? live : icon;
+            tray.Text = engine.Talk.Now switch { Dictation.Mode.Listening => "Voicekey: listening", Dictation.Mode.Setup => "Voicekey: needs its speech model", Dictation.Mode.Loading => "Voicekey: getting ready", _ => "Voicekey: ready" };
+        }
+        engine.Talk.Changed += () => app.Dispatcher.BeginInvoke(Follow);
+        Follow(); _ = Tray.ShowByClock();
         engine.Talk.Failed += m => app.Dispatcher.BeginInvoke(() => tray.ShowBalloonTip(5000, "Dictation stopped", m, Forms.ToolTipIcon.Warning));
         engine.Talk.Needed += Open;
 
