@@ -3,3 +3,5 @@ obj/
 dist/
 native/
 *.env
+dist-mac/
+.DS_Store
