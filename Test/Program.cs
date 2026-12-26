@@ -2,9 +2,29 @@ using System.Diagnostics; using Voicekey;
 int bad = 0; void Is(bool ok, string what) { if (!ok) { bad++; Console.WriteLine("FAIL " + what); } }
 
 // The screen must equal the target after any sequence of edits.
-var scr = new Screen(); var ty = new Typist(scr); var rnd = new Random(7);
-var vocab = "the a server config 👍 café Friday, friday no wait. down again I it's".Split(' ');
-for (int i = 0; i < 4000; i++) { var t = string.Join(" ", Enumerable.Range(0, rnd.Next(0, 40)).Select(_ => vocab[rnd.Next(vocab.Length)])); if (i % 2 == 0) ty.Live(t); else ty.Final(t); if (scr.Text != ty.Shown || i % 2 == 1 && scr.Text != t) { Is(false, "typist diverged"); break; } }
+var rnd = new Random(7);
+var vocab = "the a server config 👍 café Friday, friday no wait. down again I it's Friday the".Split(' ');
+string Mix() => string.Join(" ", Enumerable.Range(0, rnd.Next(0, 90)).Select(_ => vocab[rnd.Next(vocab.Length)]));
+foreach (var arrows in new[] { true, false })
+{
+    var scr = new Screen { Arrows = arrows }; var ty = new Typist(scr); var was = "";
+    for (int i = 0; i < 6000; i++)
+    {
+        // Half the time a few words change, as in real life. The other half everything does.
+        var w = Text.Words(was).ToList(); for (int c = rnd.Next(1, 5); c > 0 && w.Count > 2; c--) { int at = rnd.Next(w.Count); if (rnd.Next(3) == 0) w.RemoveAt(at); else if (rnd.Next(2) == 0) w.Insert(at, vocab[rnd.Next(vocab.Length)]); else w[at] = vocab[rnd.Next(vocab.Length)]; }
+        var t = rnd.Next(2) == 0 && w.Count > 0 ? string.Join(" ", w) : Mix();
+        if (i % 2 == 0) ty.Live(t); else ty.Final(t);
+        if (scr.Text != ty.Shown || !scr.AtEnd || was.Length <= 900 && i % 2 == 1 && scr.Text != t) { Is(false, $"typist diverged (arrows {arrows})\n want {ty.Shown}\n got  {scr.Text}"); break; }
+        if (i % 2 == 1 && !Text.Words(scr.Text).Select(Text.Bare).SequenceEqual(Text.Words(t).Select(Text.Bare))) { Is(false, "a far word change was lost"); break; }
+        was = ty.Shown;
+    }
+}
+{
+    var para = string.Join(" ", Enumerable.Repeat("this is a long dictation that goes on for quite a while and says many things", 16));
+    var s1 = new Screen(); var t1 = new Typist(s1); t1.Final("Hey " + para); int before = s1.Keys; s1.Back = 0; t1.Final("Hi " + para);
+    Is(s1.Back <= 3, $"a fix at the start deletes only that word ({s1.Back} characters)");
+    Console.WriteLine($"one word fixed at the start of {para.Length} characters: {s1.Back} deleted, {s1.Keys - before} keys");
+}
 var a = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
 var k = Text.KeepSettled(a, a.Replace("One two", "On, too") + " twenty-one", 90);
 Is(k.StartsWith("One two three") && k.EndsWith("twenty twenty-one"), "settled words stay: " + k);
@@ -90,6 +110,19 @@ return bad;
 static float[] Wav(string f) { var b = File.ReadAllBytes(f); int i = 12; while (BitConverter.ToInt32(b, i) != 0x61746164) i += 8 + BitConverter.ToInt32(b, i + 4); int n = Math.Min(BitConverter.ToInt32(b, i + 4), b.Length - i - 8) / 2; var r = new float[n]; for (int j = 0; j < n; j++) r[j] = BitConverter.ToInt16(b, i + 8 + j * 2) / 32768f; return r; }
 class Screen : IKeys
 {
-    public string Text = ""; public int Edits, Back;
-    public bool Edit(int n, string t) { Edits++; Back += n; var e = new System.Globalization.StringInfo(Text); int keep = e.LengthInTextElements - n; Text = (keep <= 0 ? "" : e.SubstringByTextElements(0, keep)) + t; return true; }
+    readonly List<string> _t = []; int _at; public int Edits, Back, Keys; public bool Arrows { get; init; } = true; public double KeyTime => 0.5;
+    public string Text => string.Concat(_t); public bool AtEnd => _at == _t.Count;
+    public bool Do(IReadOnlyList<Step> steps)
+    {
+        Edits++;
+        foreach (var s in steps) switch (s.Move)
+        {
+            case Move.Left: _at -= s.Count; Keys += s.Count; if (_at < 0) throw new Exception("moved before the start"); break;
+            case Move.Right: _at += s.Count; Keys += s.Count; if (_at > _t.Count) throw new Exception("moved past the end"); break;
+            case Move.Back: if (s.Count > _at) throw new Exception("deleted too much"); _t.RemoveRange(_at - s.Count, s.Count); _at -= s.Count; Back += s.Count; Keys += s.Count; break;
+            case Move.Type: foreach (var e in System.Globalization.StringInfo.GetTextElementEnumerator(s.Text) is var en ? All(en) : []) { _t.Insert(_at++, e); Keys++; } break;
+        }
+        return true;
+    }
+    static IEnumerable<string> All(System.Globalization.TextElementEnumerator e) { while (e.MoveNext()) yield return e.GetTextElement(); }
 }

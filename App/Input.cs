@@ -69,20 +69,56 @@ sealed class Keyboard : IKeys
 
     static INPUT K(ushort vk, ushort scan, int flags) => new() { Type = 1, Vk = vk, Scan = scan, Flags = flags, Extra = Hooks.Mark };
 
-    public bool Edit(int backspaces, string text)
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(nint h, char[] s, int n);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint h, out int pid);
+
+    static double _keyTime = 0.5;
+    public double KeyTime => _keyTime;
+    bool? _arrows;
+    /// In a spreadsheet an arrow key leaves the cell, so there corrections go the long way round.
+    public bool Arrows => _arrows ??= !Sheet();
+    bool Sheet()
+    {
+        var c = new char[512]; var title = new string(c, 0, GetWindowTextW(Window, c, c.Length));
+        if (title.Contains("Google Sheets") || title.Contains("Excel")) return true;
+        try { GetWindowThreadProcessId(Window, out var pid); using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName.ToLowerInvariant() is "excel" or "soffice.bin" or "et"; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    public bool Do(IReadOnlyList<Step> steps)
     {
         // A held Ctrl would turn letters into shortcuts, so wait for it to come up.
         for (int i = 0; i < 100 && new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(v => GetAsyncKeyState(v) < 0); i++) Thread.Sleep(10);
-        if (Lead.Length > 0 && text.Length > 0) { text = Lead + text; Lead = ""; }
-        var q = new List<INPUT>((backspaces + text.Length) * 2);
-        for (int i = 0; i < backspaces; i++) { q.Add(K(8, 0x0E, 0)); q.Add(K(8, 0x0E, 2)); }
-        foreach (var c in text) { q.Add(K(0, c, 4)); q.Add(K(0, c, 6)); }
+        foreach (var s in steps)
+        {
+            if (s.Move == Move.Rest) { Thread.Sleep(s.Count); continue; }
+            var q = new List<INPUT>();
+            if (s.Move == Move.Type)
+            {
+                foreach (var c in Lead + s.Text) { q.Add(K(0, c, 4)); q.Add(K(0, c, 6)); }
+                Lead = "";
+            }
+            else
+            {
+                // Like a key held down: many presses, one release.
+                var (vk, scan, ext) = s.Move switch { Move.Left => ((ushort)0x25, (ushort)0x4B, 1), Move.Right => ((ushort)0x27, (ushort)0x4D, 1), _ => ((ushort)8, (ushort)0x0E, 0) };
+                for (int i = 0; i < s.Count; i++) q.Add(K(vk, scan, ext));
+                q.Add(K(vk, scan, ext | 2));
+            }
+            if (!Send(q)) return false;
+        }
+        return true;
+    }
+
+    bool Send(List<INPUT> q)
+    {
         // Small batches, so a click or keypress half way through stops the rest.
-        foreach (var part in q.Chunk(64))
+        foreach (var part in q.Chunk(32))
         {
             if (_off || GetForegroundWindow() != Window) { _off = true; return false; }
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
             if (SendInput(part.Length, part, Marshal.SizeOf<INPUT>()) == 0) { _off = true; return false; }
-            if (q.Count > 64) Thread.Sleep(1);
+            if (part.Length >= 16) _keyTime = _keyTime * 0.8 + 0.2 * System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds / part.Length;
         }
         return true;
     }

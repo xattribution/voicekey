@@ -43,7 +43,7 @@ static class Program
 /// Holds the models and runs one dictation at a time.
 sealed class Engine
 {
-    public static readonly ModelFile Model = new("parakeet-unified-en-0.6b-Q4_K_M.gguf", "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q4_K_M.gguf", 477274496, "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929");
+    public static readonly ModelFile File = new("parakeet-unified-en-0.6b-Q4_K_M.gguf", "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q4_K_M.gguf", 477274496, "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929");
 
     public enum Mode { Setup, Loading, Ready, Listening, Finishing }
     public Mode Now { get; private set; } = Mode.Setup;
@@ -55,14 +55,19 @@ sealed class Engine
     public float Level;
     public string Note { get; private set; } = "";
 
-    Speech? _speech; Cutter? _cutter;
+    /// With a graphics card the processor only prepares the sound, so two threads are plenty.
+    internal static readonly int Threads = Math.Clamp(Environment.ProcessorCount / 4, 2, 6);
+    readonly Model _model = new(() => new Speech(File.Path_, Threads), Settings.Log); Cutter? _cutter;
     Session? _session; volatile Session? _live; volatile Keyboard? _keys; Mic? _mic; CancellationTokenSource? _stop;
     readonly SemaphoreSlim _one = new(1);
     nint _lastWindow; volatile bool _continues;
 
+    [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(nint process, nint min, nint max);
+
     public Engine()
     {
         Hooks.Key = () => Set.Key;
+        _model.Freed += () => SetProcessWorkingSetSize(-1, -1, -1);
         Hooks.Gesture.Begin = Begin; Hooks.Gesture.Confirm = () => _ = Dictate(); Hooks.Gesture.Cancel = Cancel; Hooks.Gesture.End = End;
         Hooks.Touched += () => { _continues = false; _keys?.Release(); Hooks.Gesture.Reset(); };
     }
@@ -74,8 +79,16 @@ sealed class Engine
         var b = Packed("warmup.wav");
         var once = new float[(b.Length - 44) / 2];
         for (int i = 0; i < once.Length; i++) once[i] = BitConverter.ToInt16(b, 44 + i * 2) / 32768f;
-        var pcm = new float[52 * Session.Rate]; for (int i = 0; i < pcm.Length; i++) pcm[i] = once[i % once.Length];
-        for (int s = 1; s <= 52; s += s < 8 ? 1 : 4) speech.Run(pcm[..(s * Session.Rate)], ["Voicekey"]);
+        var pcm = new float[32 * Session.Rate]; for (int i = 0; i < pcm.Length; i++) pcm[i] = once[i % once.Length];
+        foreach (var s in new[] { 1, 2, 4, 8, 16, 32 }) speech.Run(pcm[..(s * Session.Rate)], ["Voicekey"]);
+    }
+
+    /// Each version unpacks itself into its own temp folder. Remove those of older versions.
+    static void CleanTemp()
+    {
+        var mine = new DirectoryInfo(AppContext.BaseDirectory);
+        if (mine.Parent is not { Name: "Voicekey" } all || all.Parent?.Name != ".net") return;
+        foreach (var d in all.GetDirectories()) if (d.Name != mine.Name) try { d.Delete(true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static byte[] Packed(string name)
@@ -94,17 +107,17 @@ sealed class Engine
 
     public async Task Start()
     {
-        if (!Model.Here) { To(Mode.Setup); return; }
+        if (!File.Here) { To(Mode.Setup); return; }
         To(Mode.Loading);
         try
         {
             await Task.Run(() =>
             {
                 Speech.Init(Path.Combine(AppContext.BaseDirectory, "native"));
-                _speech ??= new Speech(Model.Path_);
+                CleanTemp();
+                using var hold = _model.Use();
                 _cutter ??= LoadCutter();
-                WarmUp(_speech);
-                Settings.Log($"Speech ready on {_speech.Backend}");
+                WarmUp(_model.Get());
             });
             To(Mode.Ready);
         }
@@ -115,10 +128,13 @@ sealed class Engine
     readonly List<float[]> _early = [];
     readonly object _gate = new();
 
+    IDisposable? _hold;
+
     void Begin()
     {
         if (Now is Mode.Setup or Mode.Loading || _session is not null && Now != Mode.Finishing) return;
         lock (_gate) _early.Clear();
+        _hold ??= _model.Use();
         OpenMic();
     }
 
@@ -136,7 +152,7 @@ sealed class Engine
         catch (Exception e) { Settings.Log(e.ToString()); Failed?.Invoke("The microphone did not open: " + e.Message); }
     }
 
-    void Cancel() { if (_live is null) { CloseMic(); lock (_gate) _early.Clear(); } }
+    void Cancel() { if (_live is null) { if (_session is null) { _hold?.Dispose(); _hold = null; } CloseMic(); lock (_gate) _early.Clear(); } }
 
     void End(bool held)
     {
@@ -159,12 +175,13 @@ sealed class Engine
             if (_continues && keys.Window == _lastWindow) keys.Lead = " ";
             _continues = false;
             var words = Set.Words.ToArray(); bool tidy = Set.CleanUp;
-            var s = _session = new Session(p => _speech!.Run(p, words), t => Text.Spell(tidy ? _cutter!.Clean(Text.Tidy(t)) : t, words), keys);
+            var s = _session = new Session(p => _model.Get().Run(p, words), t => Text.Spell(tidy ? _cutter!.Clean(Text.Tidy(t)) : t, words), keys);
             lock (_gate) { foreach (var f in _early) s.Feed(f); _early.Clear(); _live = s; }
             To(Mode.Listening);
+            if (!_model.Loaded) _ = Task.Run(_model.Get);
             var t = new Stopwatch();
             await s.Run(() => { t.Start(); lock (_gate) _live = null; CloseMic(); To(Mode.Finishing); }, stop.Token);
-            Settings.Log($"Dictated {Text.Words(s.Shown).Length} words, finished {t.ElapsedMilliseconds} ms after stopping{(s.Aborted ? ", ended by a key or click" : "")}");
+            Settings.Log($"Dictated {Text.Words(s.Shown).Length} words, finished {t.ElapsedMilliseconds} ms after stopping, {keys.KeyTime:0.00} ms a key{(s.Aborted ? ", ended by a key or click" : "")}");
             _lastWindow = keys.Window; _continues = !keys.Off && s.Shown.Length > 0;
         }
         catch (OperationCanceledException) { }
@@ -174,6 +191,7 @@ sealed class Engine
             // A new press may already be listening for the next one. Leave its microphone alone.
             bool mine; lock (_gate) { mine = _live is not null; _live = null; }
             if (mine) CloseMic();
+            if (_mic is null) { _hold?.Dispose(); _hold = null; }
             _keys = null; _session = null; _stop = null; To(Mode.Ready); _one.Release();
         }
     }

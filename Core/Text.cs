@@ -128,4 +128,66 @@ public static partial class Text
         if (dropped != "" && kept.Count > 0 && Ends(dropped) && !Ends(kept[^1])) kept[^1] = kept[^1].TrimEnd(',', ';', ':') + dropped.TrimEnd('"')[^1];
         return string.Join(" ", kept);
     }
+
+    /// Where `old` has to change to become `now`: places in `old`, first to last, and what goes there.
+    public static List<(int From, int To, string Text)> Edits(string old, string now)
+    {
+        var a = Words(old); var b = Words(now);
+        if (string.Join(" ", a) != old || string.Join(" ", b) != now || a.Length == 0 || b.Length == 0)
+            return old == now ? [] : [Trim(old, 0, old.Length, now)];
+        int head = 0, tail = 0;
+        while (head < a.Length && head < b.Length && a[head] == b[head]) head++;
+        while (tail < a.Length - head && tail < b.Length - head && a[^(tail + 1)] == b[^(tail + 1)]) tail++;
+        int n = a.Length - head - tail, m = b.Length - head - tail;
+        var len = new int[n + 1, m + 1];
+        for (int i = n - 1; i >= 0; i--) for (int j = m - 1; j >= 0; j--) len[i, j] = a[head + i] == b[head + j] ? len[i + 1, j + 1] + 1 : Math.Max(len[i + 1, j], len[i, j + 1]);
+        var start = new int[a.Length + 1]; for (int i = 0; i < a.Length; i++) start[i + 1] = start[i] + a[i].Length + 1;
+        var runs = new List<(int A0, int A1, int B0, int B1)>();
+        for (int i = 0, j = 0; i < n || j < m;)
+        {
+            if (i < n && j < m && a[head + i] == b[head + j]) { i++; j++; continue; }
+            int i0 = i, j0 = j;
+            while ((i < n || j < m) && !(i < n && j < m && a[head + i] == b[head + j])) if (j >= m || i < n && len[i + 1, j] >= len[i, j + 1]) i++; else j++;
+            // One lone word between two changes is quicker to retype than to step over.
+            if (runs.Count > 0 && head + i0 - runs[^1].A1 <= 1) runs[^1] = (runs[^1].A0, head + i, runs[^1].B0, head + j);
+            else runs.Add((head + i0, head + i, head + j0, head + j));
+        }
+        var edits = new List<(int, int, string)>();
+        foreach (var (a0, a1, b0, b1) in runs)
+        {
+            var text = string.Join(" ", b[b0..b1]);
+            if (a1 > a0 && b1 > b0) edits.Add(Trim(old, start[a0], start[a1] - 1, text));
+            else if (a1 > a0) edits.Add(a0 > 0 ? (start[a0] - 1, start[a1] - 1, "") : (0, start[a1], ""));
+            else edits.Add(a0 > 0 ? (start[a0] - 1, start[a0] - 1, " " + text) : (0, 0, text + " "));
+        }
+        return edits;
+    }
+
+    /// Leaves out what the old and new text share at both ends.
+    static (int, int, string) Trim(string old, int from, int to, string text)
+    {
+        int p = CommonPrefix(old[from..to], text), q = 0;
+        while (q < to - from - p && q < text.Length - p && old[to - 1 - q] == text[^(q + 1)] && char.IsAsciiLetterOrDigit(old[to - 1 - q])) q++;
+        // Never split a letter from an accent that follows it.
+        while (p > 0 && (p < text.Length && char.GetUnicodeCategory(text[p]) == System.Globalization.UnicodeCategory.NonSpacingMark || p < to - from && char.GetUnicodeCategory(old[from + p]) == System.Globalization.UnicodeCategory.NonSpacingMark)) p--;
+        return (from + p, to - q, text[p..(text.Length - q)]);
+    }
+
+    /// The new text, but far from the end only real word changes count, not commas and capitals.
+    public static string KeepSmall(string shown, string next, int reach)
+    {
+        var a = Words(shown); var b = Words(next);
+        if (shown.Length <= reach || a.Length == 0) return next;
+        int far = Words(shown[..^reach]).Length; var o = (string[])b.Clone();
+        var len = new int[a.Length + 1, b.Length + 1]; var x = a.Select(Bare).ToArray(); var y = b.Select(Bare).ToArray();
+        for (int i = a.Length - 1; i >= 0; i--) for (int j = b.Length - 1; j >= 0; j--) len[i, j] = x[i] == y[j] ? len[i + 1, j + 1] + 1 : Math.Max(len[i + 1, j], len[i, j + 1]);
+        for (int i = 0, j = 0; i < Math.Min(far, a.Length) && j < b.Length;) if (x[i] == y[j]) o[j++] = a[i++]; else if (len[i + 1, j] >= len[i, j + 1]) i++; else j++;
+        return string.Join(" ", o);
+    }
+
+    /// How many words at the start two readings of the same speech agree on.
+    public static int Agreed(string[] a, string[] b)
+    {
+        int n = 0; while (n < a.Length && n < b.Length && Bare(a[n]) == Bare(b[n])) n++; return n;
+    }
 }

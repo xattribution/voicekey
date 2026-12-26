@@ -9,7 +9,8 @@ public sealed unsafe class Speech : IDisposable
     const string L = "transcribe";
     [DllImport(L)] static extern int transcribe_init_backends([MarshalAs(UnmanagedType.LPUTF8Str)] string dir);
     [DllImport(L)] static extern nuint transcribe_abi_struct_size(int which);
-    [DllImport(L)] static extern int transcribe_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, IntPtr load, IntPtr session, out IntPtr s);
+    [DllImport(L)] static extern int transcribe_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, IntPtr load, byte* session, out IntPtr s);
+    [DllImport(L)] static extern void transcribe_session_params_init(byte* p);
     [DllImport(L)] static extern void transcribe_close(IntPtr s);
     [DllImport(L)] static extern int transcribe_run(IntPtr s, float* pcm, int n, byte* p);
     [DllImport(L)] static extern void transcribe_run_params_init(byte* p);
@@ -45,13 +46,20 @@ public sealed unsafe class Speech : IDisposable
         _ready = true;
     }
 
-    public Speech(string model)
+    [StructLayout(LayoutKind.Sequential)]
+    struct SessionParams { public ulong Size; public int Threads, Kv, Context; }
+
+    /// A few threads are enough: with a graphics card they mostly wait for it.
+    public Speech(string model, int threads = 0)
     {
-        Check(transcribe_open(model, IntPtr.Zero, IntPtr.Zero, out _s), "loading " + Path.GetFileName(model));
+        byte* raw = stackalloc byte[256];
+        transcribe_session_params_init(raw);
+        ((SessionParams*)raw)->Threads = threads;
+        Check(transcribe_open(model, IntPtr.Zero, raw, out _s), "loading " + Path.GetFileName(model));
         Backend = Marshal.PtrToStringUTF8(transcribe_model_backend(transcribe_get_model(_s))) ?? "";
     }
 
-    public string Run(float[] pcm, IReadOnlyList<string> words)
+    public string Run(ReadOnlyMemory<float> pcm, IReadOnlyList<string> words)
     {
         if (pcm.Length < 1600) return "";
         lock (_gate)
@@ -68,7 +76,7 @@ public sealed unsafe class Speech : IDisposable
             {
                 p->Language = en;
                 fixed (IntPtr* t = terms)
-                fixed (float* a = pcm)
+                fixed (float* a = pcm.Span)
                 {
                     if (terms.Length > 0) { p->Vocabulary = (IntPtr)t; p->VocabularyCount = terms.Length; }
                     Check(transcribe_run(_s, a, pcm.Length, raw), "transcribing");

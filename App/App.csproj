@@ -2,10 +2,10 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks><EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <RootNamespace>Voicekey</RootNamespace><AssemblyName>Voicekey</AssemblyName><Version>0.2.0</Version><Product>Voicekey</Product><AssemblyTitle>Voicekey</AssemblyTitle>
+    <RootNamespace>Voicekey</RootNamespace><AssemblyName>Voicekey</AssemblyName><Version>0.3.0</Version><Product>Voicekey</Product><AssemblyTitle>Voicekey</AssemblyTitle>
     <ApplicationIcon>voicekey.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest><NoWarn>WPF0001;CA1416</NoWarn>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract><EnableCompressionInSingleFile>true</EnableCompressionInSingleFile><DebugType>none</DebugType><SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishSingleFile>true</PublishSingleFile><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract><EnableCompressionInSingleFile>true</EnableCompressionInSingleFile><DebugType>none</DebugType><ConcurrentGarbageCollection>false</ConcurrentGarbageCollection><SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />

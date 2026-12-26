@@ -6,7 +6,22 @@ namespace Voicekey;
 /// voicekey --selftest out.txt file.wav ...  runs real models on this PC and writes how long each step took.
 static class SelfTest
 {
-    sealed class Page : IKeys { public string Text = ""; public bool Edit(int n, string t) { var e = new System.Globalization.StringInfo(Text); int k = e.LengthInTextElements - n; Text = (k <= 0 ? "" : e.SubstringByTextElements(0, k)) + t; return true; } }
+    sealed class Page : IKeys
+    {
+        public string Text = ""; public int Deleted; int _at; public bool Arrows => true; public double KeyTime => 0.5;
+        public bool Do(IReadOnlyList<Step> steps)
+        {
+            foreach (var s in steps) switch (s.Move)
+            {
+                case Move.Left: _at -= s.Count; break;
+                case Move.Right: _at += s.Count; break;
+                case Move.Back: Text = Text.Remove(_at - s.Count, s.Count); _at -= s.Count; Deleted += s.Count; break;
+                case Move.Type: Text = Text.Insert(_at, s.Text); _at += s.Text.Length; break;
+            }
+            return true;
+        }
+    }
+    static string Use(ref TimeSpan cpu) { using var p = Process.GetCurrentProcess(); var now = p.TotalProcessorTime; var d = now - cpu; cpu = now; return $"{d.TotalSeconds:0.0} s of processor time, {p.WorkingSet64 >> 20} MB in memory, {p.PrivateMemorySize64 >> 20} MB reserved"; }
     public static int Run(string[] args)
     {
         var at = Array.IndexOf(args, "--selftest"); using var o = new StreamWriter(args[at + 1]) { AutoFlush = true };
@@ -14,9 +29,9 @@ static class SelfTest
         {
             var set = Settings.Load();
             Speech.Init(Path.Combine(AppContext.BaseDirectory, "native"));
-            var sw = Stopwatch.StartNew(); using var speech = new Speech(Engine.Model.Path_);
-            o.WriteLine($"backend {speech.Backend}, loaded in {sw.ElapsedMilliseconds} ms");
-            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Engine.WarmUp(speech); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms");
+            var cpu = TimeSpan.Zero; var sw = Stopwatch.StartNew();
+            var model = new Model(() => new Speech(Engine.File.Path_, Engine.Threads), x => o.WriteLine("  " + x)); var hold = model.Use(); var speech = model.Get();
+            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Engine.WarmUp(speech); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms, {Use(ref cpu)}");
             foreach (var f in args[(at + 2)..])
             {
                 using var r = new WaveFileReader(f); var b = new byte[r.Length]; int n = r.Read(b); var pcm = new float[n / 2]; for (int i = 0; i < pcm.Length; i++) pcm[i] = BitConverter.ToInt16(b, i * 2) / 32768f;
@@ -24,9 +39,12 @@ static class SelfTest
                 var ses = new Session(p => { var t = Stopwatch.GetTimestamp(); var x = speech.Run(p, set.Words); live.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds); return x; },
                     t => Text.Spell(set.CleanUp ? cutter.Clean(Text.Tidy(t)) : t, set.Words), page);
                 var run = Task.Run(() => ses.Run()); for (int i = 0; i < pcm.Length; i += 480) { ses.Feed(pcm.AsSpan(i, Math.Min(480, pcm.Length - i))); Thread.Sleep(30); }
-                var shown = page.Text; var t1 = Stopwatch.GetTimestamp(); ses.Stop(); run.Wait();
-                o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping\n  LIVE  {shown}\n  FINAL {page.Text}");
+                var shown = page.Text; int del = page.Deleted; var t1 = Stopwatch.GetTimestamp(); ses.Stop(); run.Wait();
+                o.WriteLine($"\n{Path.GetFileName(f)} {pcm.Length / 16000.0:0.0} s\n  live update {live.Order().ElementAt(live.Count / 2):0} ms typical, {live.Order().ElementAt(live.Count * 95 / 100):0} ms at the 95th percentile, {live.Max():0} ms worst, {live.Count} updates, {Use(ref cpu)}\n  final text {Stopwatch.GetElapsedTime(t1).TotalMilliseconds:0} ms after stopping, {page.Deleted - del} characters deleted\n  LIVE  {shown}\n  FINAL {page.Text}");
             }
+            hold.Dispose(); Thread.Sleep(3000); o.WriteLine($"\nresting: {Use(ref cpu)}");
+            model.Free(); Thread.Sleep(3000); o.WriteLine($"after unloading: {Use(ref cpu)}");
+            using (model.Use()) { sw.Restart(); var pcm = new float[48000]; new Random(1).NextBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pcm.AsSpan(0, 1))); model.Get().Run(pcm, []); o.WriteLine($"back and answering in {sw.ElapsedMilliseconds} ms"); }
             return 0;
         }
         catch (Exception e) { o.WriteLine(e); return 1; }
@@ -69,11 +87,13 @@ static class SelfTest
                 var hooks = new Hooks { Key = () => 0xA3 }; int toggles = 0, touches = 0; hooks.Gesture.Confirm = () => Interlocked.Increment(ref toggles); hooks.Touched += () => Interlocked.Increment(ref touches); hooks.Start(); await Task.Delay(500);
 
                 var keys = new Keyboard(); var t = new Typist(keys);
-                foreach (var s in new[] { "Move it to", "Move it to Thursday", "Move it to Friday.", "Move it to Friday. The caf\u00e9 is \"open\" \ud83d\udc4d at 3 PM.", "Move it to Friday; the caf\u00e9 opens at 3.", string.Join(" ", Enumerable.Range(1, 200)) })
+                string story = string.Join(" ", Enumerable.Repeat("we talked about the plan for next week and who brings what", 6));
+                foreach (var s in new[] { "Move it to", "Move it to Thursday", "Move it to Friday.", "Move it to Friday. The caf\u00e9 is \"open\" \ud83d\udc4d at 3 PM.", "Move it to Friday; the caf\u00e9 opens at 3.", string.Join(" ", Enumerable.Range(1, 200)), "Hey caf\u00e9 \ud83d\udc4d " + story + ".", "Hi, caf\u00e9 \ud83d\udc4d " + story.Replace("next week and", "next month, and") + "!" })
                 {
                     var at = Stopwatch.GetTimestamp(); await Task.Run(() => t.Final(s)); while (box.Text != s && Stopwatch.GetElapsedTime(at).TotalSeconds < 10) await Task.Delay(20); var took = Stopwatch.GetElapsedTime(at).TotalMilliseconds; await Task.Delay(200);
                     Is(box.Text == s, $"typed in {took:0} ms: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : $"   got: {box.Text}"));
                 }
+                o.WriteLine($"one key press takes {keys.KeyTime:0.000} ms here");
                 Is(touches == 0 && toggles == 0, "our own keystrokes are not mistaken for the user's");
                 var held = box.Text; keybd_event(0xA3, 0x1D, 1, 0); keybd_event(0xA3, 0x1D, 3, 0); await Task.Delay(700);
                 Is(toggles == 0, "a single tap of the dictation key does nothing");
@@ -88,8 +108,35 @@ static class SelfTest
                 Is(t.Broken && box.Text == held, "nothing is typed after the user takes over");
             }
             catch (Exception e) { Is(false, e.ToString()); }
+            try { w.Topmost = false; await Browser(Is); } catch (Exception e) { Is(false, e.ToString()); }
             app.Shutdown();
         };
         app.Run(w); o.WriteLine($"{bad} failed"); return bad;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowTextW(nint h, char[] s, int n);
+    static string Title() { var c = new char[1024]; return new string(c, 0, GetWindowTextW(GetForegroundWindow(), c, c.Length)); }
+
+    /// The same edits in Edge: a plain text box, and the rich kind that chat apps use. The page shows its text in its title.
+    static async Task Browser(Action<bool, string> Is)
+    {
+        var edge = new[] { @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" }.FirstOrDefault(File.Exists);
+        if (edge is null) { Is(true, "no Edge here, browser check left out"); return; }
+        foreach (var (kind, tag) in new[] { ("text box", "<textarea id=x rows=12 cols=70></textarea>"), ("rich text box", "<div id=x contenteditable style='width:600px;height:300px'></div>") })
+        {
+            var dir = Directory.CreateTempSubdirectory("vk").FullName; var page = Path.Combine(dir, "p.html");
+            File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>[]</title>" + tag + "<script>const x=document.getElementById('x');const t=()=>document.title='['+(x.value??x.innerText).replace(/\\u00a0/g,' ')+']';x.oninput=t;x.focus();setInterval(()=>x.focus(),300)</script>", System.Text.Encoding.UTF8);
+            using var p = Process.Start(new ProcessStartInfo(edge, $"--user-data-dir=\"{dir}\\d\" --no-first-run --no-default-browser-check --disable-sync --app=\"file:///{page.Replace('\\', '/')}\"") { UseShellExecute = false })!;
+            for (int i = 0; i < 100 && !Title().StartsWith("[]"); i++) await Task.Delay(200);
+            Is(Title().StartsWith("[]"), $"browser {kind} is ready ({Title()})"); await Task.Delay(1000);
+            var keys = new Keyboard(); var t = new Typist(keys);
+            foreach (var s in new[] { "Send the report to John by Thursday", "Send the report to Jake by Friday, please.", "Hey, send the caf\u00e9 \ud83d\udc4d report to Jake by Friday, please. It is long enough to matter here.", "Send the caf\u00e9 \ud83d\udc4d report to Kate by Friday. It is long enough to matter here!" })
+            {
+                await Task.Run(() => t.Final(s)); for (int i = 0; i < 50 && !Title().StartsWith("[" + s + "]"); i++) await Task.Delay(50);
+                Is(Title().StartsWith("[" + s + "]"), $"browser {kind}: {s}" + (Title().StartsWith("[" + s + "]") ? "" : "   got: " + Title()));
+            }
+            try { p.Kill(true); } catch (InvalidOperationException) { }
+            await Task.Delay(500);
+        }
     }
 }

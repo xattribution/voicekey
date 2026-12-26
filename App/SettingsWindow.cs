@@ -64,8 +64,8 @@ sealed class SettingsWindow : Window
         {
             var p = new StackPanel(); p.Children.Add(new TextBlock { Text = $"Downloading {_done:P0}", FontSize = 15, Margin = new(0, 0, 0, 8) }); p.Children.Add(new ProgressBar { Value = _done, Maximum = 1, Height = 6 }); _status.Content = p; return;
         }
-        if (_problem != "" || _e.Note != "") { _status.Content = Ask(_problem != "" ? _problem : _e.Note, "Try again", () => { _problem = ""; if (!Engine.Model.Here) _ = Fetch(); else _ = _e.Start(); }); return; }
-        if (!Engine.Model.Here) { _status.Content = Ask($"Speech model needed, {Engine.Model.Size / 1e9:0.0} GB", "Download", () => _ = Fetch()); return; }
+        if (_problem != "" || _e.Note != "") { _status.Content = Ask(_problem != "" ? _problem : _e.Note, "Try again", () => { _problem = ""; if (!Engine.File.Here) _ = Fetch(); else _ = _e.Start(); }); return; }
+        if (!Engine.File.Here) { _status.Content = Ask($"Speech model needed, {Engine.File.Size / 1e9:0.0} GB", "Download", () => _ = Fetch()); return; }
         if (_e.Now == Engine.Mode.Loading) _status.Content = Ask("Loading speech model", null, null);
     }
 
@@ -83,7 +83,7 @@ sealed class SettingsWindow : Window
         try
         {
             var last = Stopwatch.StartNew();
-            await Engine.Model.Fetch(n => { _done = n / (double)Engine.Model.Size; if (last.ElapsedMilliseconds > 200) { last.Restart(); Later(); } }, stop);
+            await Engine.File.Fetch(n => { _done = n / (double)Engine.File.Size; if (last.ElapsedMilliseconds > 200) { last.Restart(); Later(); } }, stop);
             _problem = "";
         }
         catch (OperationCanceledException) { }
