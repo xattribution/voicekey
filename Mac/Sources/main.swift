@@ -2,7 +2,7 @@ import AppKit
 
 if let i = CommandLine.arguments.firstIndex(of: "--selftest"), CommandLine.arguments.count > i + 1 {
     Core.shared.open()
-    exit(vk_selftest(CommandLine.arguments[i + 1]))
+    let r = vk_selftest(CommandLine.arguments[i + 1]); fflush(stdout); _exit(r)
 }
 if let i = CommandLine.arguments.firstIndex(of: "--picture"), CommandLine.arguments.count > i + 1 {
     MainActor.assumeIsolated { Pictures.save(to: CommandLine.arguments[i + 1]) }

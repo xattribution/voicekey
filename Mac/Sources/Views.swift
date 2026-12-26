@@ -105,6 +105,8 @@ struct SettingsView: View {
         }
         if !State.shared.typingAllowed || !State.shared.micAllowed || !State.shared.modelHere { showSettings() }
     }
+    /// The speech engine trips over itself when the process tidies up with a model loaded, so leave at once.
+    func applicationWillTerminate(_ n: Notification) { UserDefaults.standard.synchronize(); _exit(0) }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { showSettings(); return false }
 
     @objc func showSettings() {
