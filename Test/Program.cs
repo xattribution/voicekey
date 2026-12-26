@@ -82,6 +82,7 @@ Keys("bcL", "second tap held", 60, 100, 700, 300, 60, 500);
 Keys("bxbx", "two slow taps", 60, 600, 60, 600);
 Keys("bcHbcH", "hold twice in a row", 400, 30, 400, 400);
 Keys("bcbx", "a click while on, then one tap", 60, 100, 60, 100, -50, 50, 60, 500);
+Is(Text.KeepStop("We can leave.", "We can leave") == "We can leave.", "keeps the full stop"); Is(Text.KeepStop("We can leave.", "We can leave now") == "We can leave now", "no stop after new words"); Is(Text.KeepStop("", "Hi") == "Hi", "nothing shown yet");
 Console.WriteLine($"logic checks done, {bad} failed");
 if (args.Length == 2 && args[0] == "exam")
 {

@@ -47,6 +47,10 @@ public static partial class Text
     [GeneratedRegex(@"\b((?:[\w']+[, ]+){0,3}?[\w']+)(?:,? +\1\b)+", RegexOptions.IgnoreCase)] private static partial Regex Repeats();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 
+    /// Letting go of the key can clip the end of the audio, and the last reading then misses the full stop.
+    public static string KeepStop(string shown, string final) =>
+        shown.Length > 0 && shown[^1] is ('.' or '?' or '!') && final.Length > 0 && char.IsLetterOrDigit(final[^1]) && Words(shown)[^1][..^1] == Words(final)[^1] ? final + shown[^1] : final;
+
     /// Drops ums, uhs and stutters, and nothing else.
     public static string Tidy(string s)
     {

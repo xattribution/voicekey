@@ -84,7 +84,7 @@ public sealed class Session(Hear hear, Func<string, string> neat, IKeys keys)
         polishing?.Invoke();
         var rest = Heard();
         if (Loud(rest.Span) > 0) _done.Add(await Task.Run(() => hear(rest), stop));
-        var accurate = neat(Text.Join(_done));
+        var accurate = Text.KeepStop(_typist.Shown, neat(Text.Join(_done)));
         Result = accurate.Length > 0 ? accurate : _typist.Shown;
         if (stop.IsCancellationRequested) return;
         _typist.Final(Result);
