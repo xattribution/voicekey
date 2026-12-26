@@ -39,7 +39,7 @@ public sealed unsafe class Speech : IDisposable
         NativeLibrary.SetDllImportResolver(typeof(Speech).Assembly, (name, asm, path) =>
         {
             if (name != L) return IntPtr.Zero;
-            var file = Path.Combine(nativeDir, OperatingSystem.IsWindows() ? "transcribe.dll" : "libtranscribe.so");
+            var file = Path.Combine(nativeDir, OperatingSystem.IsWindows() ? "transcribe.dll" : OperatingSystem.IsMacOS() ? "libtranscribe.dylib" : "libtranscribe.so");
             return NativeLibrary.Load(file, asm, DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.SafeDirectories);
         });
         Check(transcribe_init_backends(nativeDir), "starting the speech engine");
