@@ -18,7 +18,7 @@ sealed class SettingsWindow : Window
 
         var key = new Button { Content = KeyName(e.Set.Key), MinWidth = 180 };
         key.Click += (_, _) => { key.Content = "Press a key"; e.Hooks.Capture = vk => Dispatcher.Invoke(() => { if (vk is not (0x1B or 0x01)) { e.Set.Key = vk; e.Set.Save(); } key.Content = KeyName(e.Set.Key); }); };
-        Closed += (_, _) => { e.Hooks.Capture = null; e.Changed -= Later; _fetching?.Cancel(); };
+        Closed += (_, _) => { e.Hooks.Capture = null; e.Talk.Changed -= Later; _fetching?.Cancel(); };
 
         var mic = new ComboBox { Width = 260, DisplayMemberPath = "Name" };
         var all = new List<Choice> { new("", "Windows default") }; all.AddRange(Mic.All().Select(m => new Choice(m.Id, m.Name)));
@@ -40,7 +40,7 @@ sealed class SettingsWindow : Window
         rows.Children.Add(Row("Start with Windows", null, login));
         var label = Row("My words", "Names and terms to listen for, one per line. Spell them the way you want them typed.", null); label.Margin = new(16, 12, 0, 4);
         _page.Children.Add(label); _page.Children.Add(words);
-        e.Changed += Later; Draw();
+        e.Talk.Changed += Later; Draw();
     }
 
     sealed record Choice(string Id, string Name);
@@ -64,9 +64,9 @@ sealed class SettingsWindow : Window
         {
             var p = new StackPanel(); p.Children.Add(new TextBlock { Text = $"Downloading {_done:P0}", FontSize = 15, Margin = new(0, 0, 0, 8) }); p.Children.Add(new ProgressBar { Value = _done, Maximum = 1, Height = 6 }); _status.Content = p; return;
         }
-        if (_problem != "" || _e.Note != "") { _status.Content = Ask(_problem != "" ? _problem : _e.Note, "Try again", () => { _problem = ""; if (!Engine.File.Here) _ = Fetch(); else _ = _e.Start(); }); return; }
+        if (_problem != "" || _e.Talk.Note != "") { _status.Content = Ask(_problem != "" ? _problem : _e.Talk.Note, "Try again", () => { _problem = ""; if (!Engine.File.Here) _ = Fetch(); else _ = _e.Start(); }); return; }
         if (!Engine.File.Here) { _status.Content = Ask($"Speech model needed, {Engine.File.Size / 1e9:0.0} GB", "Download", () => _ = Fetch()); return; }
-        if (_e.Now == Engine.Mode.Loading) _status.Content = Ask("Loading speech model", null, null);
+        if (_e.Talk.Now == Dictation.Mode.Loading) _status.Content = Ask("Loading speech model", null, null);
     }
 
     static Grid Ask(string text, string? action, Action? go)
@@ -89,7 +89,7 @@ sealed class SettingsWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception x) { Settings.Log(x.ToString()); _problem = x.Message; }
         finally { _fetching = null; }
-        Draw(); if (_e.Now == Engine.Mode.Setup) await _e.Start();
+        Draw(); if (_e.Talk.Now == Dictation.Mode.Setup) await _e.Start();
     }
 
     static string KeyName(int vk) => vk switch { 0xA3 => "Right Ctrl", 0xA2 => "Left Ctrl", 0xA5 => "Right Alt", 0xA4 => "Left Alt", 0xA1 => "Right Shift", 0xA0 => "Left Shift", 0x5C => "Right Windows", 0x14 => "Caps Lock", 0x91 => "Scroll Lock", 0x13 => "Pause", _ => new KeyConverter().ConvertToString(KeyInterop.KeyFromVirtualKey(vk)) ?? $"Key {vk}" };

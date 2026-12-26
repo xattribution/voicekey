@@ -7,7 +7,7 @@ sealed class Hooks
 {
     public static readonly nint Mark = 0x564B4559; // tags our own keystrokes
     public Func<int> Key = () => 0;
-    public Gesture Gesture { get; } = new();
+    public readonly Gesture Gesture;
     public event Action? Touched;               // another key or a click
     public Action<int>? Capture;                // set while choosing a new key
 
@@ -19,7 +19,7 @@ sealed class Hooks
     readonly Proc _key, _mouse;
     bool _down;
 
-    public Hooks() { _key = OnKey; _mouse = OnMouse; }
+    public Hooks(Gesture gesture) { Gesture = gesture; _key = OnKey; _mouse = OnMouse; }
     public void Start()
     {
         // Their own thread, so a busy window can never slow the whole keyboard down.
@@ -55,7 +55,7 @@ sealed class Hooks
 }
 
 /// Types into one window, and stops the moment that is no longer what the user expects.
-sealed class Keyboard : IKeys
+sealed class Keyboard : ITarget
 {
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Type, Gap; public ushort Vk, Scan; public int Flags, Time; public nint Extra; public long Pad; } // 40 bytes on x64
     [DllImport("user32")] static extern uint SendInput(int n, INPUT[] i, int size);
@@ -64,7 +64,8 @@ sealed class Keyboard : IKeys
     public nint Window { get; } = GetForegroundWindow();
     volatile bool _off;
     public bool Off => _off;
-    public string Lead = "";
+    public string Lead { get; set; } = "";
+    public long Id => Window;
     public void Release() => _off = true;
 
     static INPUT K(ushort vk, ushort scan, int flags) => new() { Type = 1, Vk = vk, Scan = scan, Flags = flags, Extra = Hooks.Mark };

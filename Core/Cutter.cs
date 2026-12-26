@@ -23,6 +23,8 @@ public sealed class Cutter : IDisposable
         _cls = _vocab["[CLS]"]; _sep = _vocab["[SEP]"]; _unk = _vocab["[UNK]"];
     }
 
+    public static IEnumerable<string> Lines(byte[] vocab) => Encoding.UTF8.GetString(vocab).Split('\n').Select(x => x.TrimEnd('\r')).Where(x => x.Length > 0);
+
     public string Clean(string text)
     {
         var words = Text.Words(text);

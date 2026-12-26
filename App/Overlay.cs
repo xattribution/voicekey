@@ -25,12 +25,12 @@ sealed class Overlay : Window
         for (int i = 0; i < _bars.Length; i++) row.Children.Add(_bars[i] = new Rectangle { Width = 4, Height = 4, RadiusX = 2, RadiusY = 2, Margin = new(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center });
         Content = new Border { Background = Plate, CornerRadius = new(18), Child = row };
         SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; SetWindowLongW(h, -20, GetWindowLongW(h, -20) | 0x08000000 | 0x20 | 0x80); };
-        e.Changed += () => Dispatcher.BeginInvoke(Follow);
+        e.Talk.Changed += () => Dispatcher.BeginInvoke(Follow);
     }
 
     void Follow()
     {
-        bool on = _e.Now is Engine.Mode.Listening or Engine.Mode.Finishing;
+        bool on = _e.Talk.Now is Dictation.Mode.Listening or Dictation.Mode.Finishing;
         if (on == IsVisible) return;
         if (!on) { Hide(); CompositionTarget.Rendering -= Draw; return; }
         Array.Clear(_h); var a = SystemParameters.WorkArea; Left = a.Left + (a.Width - Width) / 2; Top = a.Bottom - Height - 24;
@@ -39,8 +39,8 @@ sealed class Overlay : Window
 
     void Draw(object? s, EventArgs e)
     {
-        bool live = _e.Now == Engine.Mode.Listening; _tick++;
-        if (live && _tick % 3 == 0) { Array.Copy(_h, 1, _h, 0, _h.Length - 1); _h[^1] = Math.Min(1, MathF.Sqrt(_e.Level) * 1.6f); }
+        bool live = _e.Talk.Now == Dictation.Mode.Listening; _tick++;
+        if (live && _tick % 3 == 0) { Array.Copy(_h, 1, _h, 0, _h.Length - 1); _h[^1] = Math.Min(1, MathF.Sqrt(_e.Talk.Level) * 1.6f); }
         for (int i = 0; i < _bars.Length; i++)
         {
             double v = live ? _h[i] : 0.25 + 0.25 * Math.Sin(_tick / 9.0 - i * 0.7);

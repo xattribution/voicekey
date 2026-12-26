@@ -28,10 +28,9 @@ static class SelfTest
         try
         {
             var set = Settings.Load();
-            Speech.Init(Path.Combine(AppContext.BaseDirectory, "native"));
             var cpu = TimeSpan.Zero; var sw = Stopwatch.StartNew();
-            var model = new Model(() => new Speech(Engine.File.Path_, Engine.Threads), x => o.WriteLine("  " + x)); var hold = model.Use(); var speech = model.Get();
-            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Engine.WarmUp(speech); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms, {Use(ref cpu)}");
+            var model = new Model(Engine.OpenSpeech, x => o.WriteLine("  " + x)); var hold = model.Use(); var speech = model.Get();
+            sw.Restart(); _ = new System.Windows.Application(); using var cutter = Engine.LoadCutter(); Dictation.WarmUp(speech, Engine.Warmup()); o.WriteLine($"warmed up in {sw.ElapsedMilliseconds} ms, {Use(ref cpu)}");
             foreach (var f in args[(at + 2)..])
             {
                 using var r = new WaveFileReader(f); var b = new byte[r.Length]; int n = r.Read(b); var pcm = new float[n / 2]; for (int i = 0; i < pcm.Length; i++) pcm[i] = BitConverter.ToInt16(b, i * 2) / 32768f;
@@ -63,7 +62,7 @@ static class SelfTest
             var back = new System.Windows.Media.DrawingVisual(); using (var d = back.RenderOpen()) d.DrawRectangle(System.Windows.SystemParameters.HighContrast ? null : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(32, 32, 32)), null, new(0, 0, c.ActualWidth, c.ActualHeight));
             b.Render(back); b.Render(c); var p = new System.Windows.Media.Imaging.PngBitmapEncoder(); p.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b)); using var f = File.Create(to); p.Save(f); w.Close();
         }
-        Save(new SettingsWindow(e), file); e.Pretend(); Save(new Overlay(e), Path.ChangeExtension(file, ".meter.png"));
+        Save(new SettingsWindow(e), file); e.Talk.Pretend(); Save(new Overlay(e), Path.ChangeExtension(file, ".meter.png"));
         return 0;
     }
 
@@ -84,14 +83,14 @@ static class SelfTest
                 w.Activate(); box.Focus(); await Task.Delay(1000);
                 using (var cut = Engine.LoadCutter()) { var c = cut.Clean("Move the meeting to Thursday, no wait, Friday at 3 PM."); Is(c == "Move the meeting to Friday at 3 PM.", "the cleanup model runs inside the app: " + c); }
                 Is(GetForegroundWindow() == new System.Windows.Interop.WindowInteropHelper(w).Handle, "the test window has the keyboard");
-                var hooks = new Hooks { Key = () => 0xA3 }; int toggles = 0, touches = 0; hooks.Gesture.Confirm = () => Interlocked.Increment(ref toggles); hooks.Touched += () => Interlocked.Increment(ref touches); hooks.Start(); await Task.Delay(500);
+                var hooks = new Hooks(new Gesture()) { Key = () => 0xA3 }; int toggles = 0, touches = 0; hooks.Gesture.Confirm = () => Interlocked.Increment(ref toggles); hooks.Touched += () => Interlocked.Increment(ref touches); hooks.Start(); await Task.Delay(500);
 
                 var keys = new Keyboard(); var t = new Typist(keys);
                 string story = string.Join(" ", Enumerable.Repeat("we talked about the plan for next week and who brings what", 6));
                 foreach (var s in new[] { "Move it to", "Move it to Thursday", "Move it to Friday.", "Move it to Friday. The caf\u00e9 is \"open\" \ud83d\udc4d at 3 PM.", "Move it to Friday; the caf\u00e9 opens at 3.", string.Join(" ", Enumerable.Range(1, 200)), "Hey caf\u00e9 \ud83d\udc4d " + story + ".", "Hi, caf\u00e9 \ud83d\udc4d " + story.Replace("next week and", "next month, and") + "!" })
                 {
                     var at = Stopwatch.GetTimestamp(); await Task.Run(() => t.Final(s)); while (box.Text != s && Stopwatch.GetElapsedTime(at).TotalSeconds < 10) await Task.Delay(20); var took = Stopwatch.GetElapsedTime(at).TotalMilliseconds; await Task.Delay(200);
-                    Is(box.Text == s, $"typed in {took:0} ms: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : $"   got: {box.Text}"));
+                    Is(box.Text == s, $"typed in {took:0} ms: {(s.Length > 60 ? s[..60] + "..." : s)}" + (box.Text == s ? "" : Off(box.Text, s)));
                 }
                 o.WriteLine($"one key press takes {keys.KeyTime:0.000} ms here");
                 Is(touches == 0 && toggles == 0, "our own keystrokes are not mistaken for the user's");
@@ -115,6 +114,7 @@ static class SelfTest
     }
 
     [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowTextW(nint h, char[] s, int n);
+    static string Off(string got, string want) { int i = Text.CommonPrefix(got, want); return $"   {got.Length} characters, want {want.Length}; from {i}: got [{got[i..Math.Min(got.Length, i + 60)]}] want [{want[i..Math.Min(want.Length, i + 60)]}]"; }
     static string Title() { var c = new char[1024]; return new string(c, 0, GetWindowTextW(GetForegroundWindow(), c, c.Length)); }
 
     /// The same edits in Edge: a plain text box, and the rich kind that chat apps use. The page shows its text in its title.
